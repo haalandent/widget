@@ -50,6 +50,9 @@ import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import org.json.JSONObject
+import java.time.Instant
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.time.OffsetDateTime
 import java.time.ZoneId
 
@@ -113,11 +116,7 @@ private fun Innhold(c: Context, p: Preferences, oppsett: Intent) {
                 style = TextStyle(color = tekstFarge, fontWeight = FontWeight.Bold, fontSize = 15.sp),
                 maxLines = 1,
             )
-            Text(
-                if (feil != null && data != null) "⚠ ↻" else "↻",
-                modifier = GlanceModifier.padding(start = 8.dp).clickable(actionRunCallback<Oppfrisk>()),
-                style = TextStyle(color = svak, fontSize = 16.sp),
-            )
+            OppfriskKnapp(p, svak)
         }
         Spacer(GlanceModifier.height(6.dp))
 
@@ -211,8 +210,29 @@ private fun RadVisning(r: Rad, tekstFarge: ColorProvider, svak: ColorProvider, b
 
 class Oppfrisk : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        // Vis «⟳ …» straks, så trykket synes
+        updateAppWidgetState(context, glanceId) { it[N.henter] = System.currentTimeMillis() }
+        widgetFor(context, glanceId).update(context, glanceId)
         Oppdatering.hentWidget(context, glanceId)
+        Oppdatering.planlegg(context)
     }
+}
+
+private val tidIdag = DateTimeFormatter.ofPattern("HH:mm")
+private val tidAnnen = DateTimeFormatter.ofPattern("d.M HH:mm")
+
+/** ↻ med tidspunkt for siste vellykkede henting; «⟳ …» mens den henter, ⚠ ved feil. */
+@Composable
+fun OppfriskKnapp(p: Preferences, farge: ColorProvider) {
+    val naa = System.currentTimeMillis()
+    val henter = p[N.henter]?.let { naa - it < 30_000L } == true
+    val tekst = if (henter) "⟳ …" else {
+        val t = p[N.hentet]?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()) }
+        val tid = t?.format(if (t.toLocalDate() == LocalDate.now(ZoneId.systemDefault())) tidIdag else tidAnnen)
+        listOfNotNull(if (p[N.feil] != null) "⚠" else null, tid, "↻").joinToString(" ")
+    }
+    Text(tekst, modifier = GlanceModifier.padding(start = 8.dp).clickable(actionRunCallback<Oppfrisk>()),
+        style = TextStyle(color = farge, fontSize = 12.sp), maxLines = 1)
 }
 
 class KryssAv : ActionCallback {

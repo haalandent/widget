@@ -32,7 +32,13 @@ object N {
     val hentet = longPreferencesKey("hentet")
     val melding = stringPreferencesKey("melding")   // fra siste handling, vises til neste henting
     val venter = stringPreferencesKey("venter")     // "<knapp-id>|<epoch ms>" mens et kall pågår
+    val maned = stringPreferencesKey("maned")       // månedswidget: bladd til YYYY-MM (null = denne)
+    val navTid = longPreferencesKey("navTid")       // da det sist ble bladd
+    val henter = longPreferencesKey("henter")       // satt ved ↻/blading til hentingen er ferdig
 }
+
+/** Etter så lang tid uten blading går månedswidgeten tilbake til inneværende måned. */
+const val BLAD_TILBAKE_MS = 15 * 60_000L
 
 object Oppdatering {
 
@@ -45,12 +51,21 @@ object Oppdatering {
             settFeil(c, id, if (p[N.modul] == null) null else "Modulen er fjernet. Sett opp widgeten på nytt.")
             return
         }
+        // Bladd måned: med i spørringen, men glem den etter en stund
+        var maned = p[N.maned]
+        if (maned != null && System.currentTimeMillis() - (p[N.navTid] ?: 0L) > BLAD_TILBAKE_MS) {
+            updateAppWidgetState(c, id) { it.remove(N.maned) }
+            maned = null
+        }
+        val param = listOfNotNull(p[N.param]?.takeIf { it.isNotBlank() }, maned?.let { "maned=$it" })
+            .joinToString("&")
         try {
-            val data = Api.hent(c, modul, type, p[N.param] ?: "")
+            val data = Api.hent(c, modul, type, param)
             Bilder.forhandsHent(c, modul, data)
             updateAppWidgetState(c, id) {
                 it[N.data] = data.toString()
                 it.remove(N.feil)
+                it.remove(N.henter)
                 if (!beholdMelding) it.remove(N.melding)
                 it[N.hentet] = System.currentTimeMillis()
             }
@@ -62,6 +77,7 @@ object Oppdatering {
 
     private suspend fun settFeil(c: Context, id: GlanceId, melding: String?) {
         updateAppWidgetState(c, id) {
+            it.remove(N.henter)
             if (melding == null) {
                 it.remove(N.feil)
             } else {

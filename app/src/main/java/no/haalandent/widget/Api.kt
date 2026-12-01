@@ -161,6 +161,28 @@ object Demo {
             .put("gyldig_til", ZonedDateTime.now().plusHours(1).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
             .put("dager", dager)
             .put("dag", "/api/widget/v1/dag?dato={dato}")
+            .put("oppforinger", demoOppforinger(idag))
+    }
+
+    /** Oppdiktede oppføringer: flerdagers over ukeskifte, heldag, klokkeslett og en full dag (+N). */
+    private fun demoOppforinger(idag: LocalDate): JSONArray {
+        val m = idag.withDayOfMonth(1)
+        fun o(id: String, tekst: String, fra: Int, til: Int, heldag: Boolean, kl: String?, farge: String) =
+            JSONObject().put("id", id).put("tekst", tekst)
+                .put("fra", m.plusDays(fra - 1L).toString()).put("til", m.plusDays(til - 1L).toString())
+                .put("heldag", heldag).put("kl", kl ?: JSONObject.NULL).put("farge", farge)
+        val siste = idag.lengthOfMonth()
+        return JSONArray()
+            .put(o("f1", "🏖 Ferie", 5, 9, true, null, "#E67E22"))
+            .put(o("f2", "🎂 Bursdag Kari", 3, 3, true, null, "#8E7CC3"))
+            .put(o("f3", "Tannlege", 3, 3, false, "09:00", "#4A90D9"))
+            .put(o("f4", "Fotball", 12, 12, false, "17:30", "#C0392B"))
+            .put(o("f5", "Foreldremøte", 12, 12, false, "19:00", "#9AA3AD"))
+            .put(o("f6", "Middag hos besteforeldre", 12, 12, false, "16:00", "#27AE60"))
+            .put(o("f7", "Svømming", 12, 12, false, "18:00", "#4A90D9"))
+            .put(o("f8", "Bibliotek", 12, 12, false, "15:00", "#16A085"))
+            .put(o("f9", "Hytta", minOf(20, siste), minOf(23, siste), true, null, "#27AE60"))
+            .put(o("f10", "Frisør", minOf(21, siste), minOf(21, siste), false, "10:00", "#C0392B"))
     }
 
     fun handling(c: Context, id: String): JSONObject {

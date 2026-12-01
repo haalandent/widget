@@ -111,9 +111,7 @@ private fun KnappInnhold(p: Preferences, oppsett: Intent) {
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(data.optString("tittel"), modifier = aapne.defaultWeight(),
                 style = TextStyle(color = svak, fontSize = 11.sp), maxLines = 1)
-            Text(if (feil != null) "⚠ ↻" else "↻",
-                modifier = GlanceModifier.padding(start = 6.dp).clickable(actionRunCallback<Oppfrisk>()),
-                style = TextStyle(color = svak, fontSize = 14.sp))
+            OppfriskKnapp(p, svak)
         }
 
         // Status
