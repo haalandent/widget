@@ -120,11 +120,11 @@ fun grupper(rader: List<Rad>, idag: java.time.LocalDate, sone: java.time.ZoneId)
         forfalt.forEach { ut += Linje.R(it) }
     }
     for ((d, l) in sortert) {
-        val navn = d.format(datoOverskrift).replaceFirstChar { it.uppercase() }
+        val navn = d.format(datoOverskrift)
         val tekst = when (d) {
             idag -> "I dag, $navn"
             idag.plusDays(1) -> "I morgen, $navn"
-            else -> navn
+            else -> navn.replaceFirstChar { it.uppercase() }
         }
         ut += Linje.Dato(tekst, ut.isEmpty())
         l.forEach { ut += Linje.R(it) }
