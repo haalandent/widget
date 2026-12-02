@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.getAppWidgetState
+import androidx.glance.appwidget.updateAll
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.work.Constraints
@@ -73,6 +74,7 @@ object Oppdatering {
             settFeil(c, id, e.message ?: "Feil")
         }
         widgetFor(c, id).update(c, id)
+        planleggTegning(c)
     }
 
     private suspend fun settFeil(c: Context, id: GlanceId, melding: String?) {
@@ -124,6 +126,28 @@ object Oppdatering {
         )
     }
 
+    /**
+     * «Neste»-kortet endrer seg 1 t før start (grov tid -> nedtelling), ved start (-> «Nå») og ved
+     * slutt (-> neste aktivitet). Tegn liste-widgetene på nytt da, uten nettkall.
+     */
+    suspend fun planleggTegning(c: Context) {
+        val naa = OffsetDateTime.now()
+        val grenser = GlanceAppWidgetManager(c).getGlanceIds(ListeWidget::class.java).flatMap { id ->
+            val d = getAppWidgetState<Preferences>(c, PreferencesGlanceStateDefinition, id)[N.data]
+                ?: return@flatMap emptyList()
+            runCatching { rader(JSONObject(d)) }.getOrDefault(emptyList())
+                .filter { !it.heldag }
+                .flatMap { r -> listOfNotNull(r.start?.minusMinutes(60), r.start, r.slutt) }
+        }.filter { it.isAfter(naa) }
+        val forste = grenser.minOrNull() ?: return
+        WorkManager.getInstance(c).enqueueUniqueWork(
+            "tegn", ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<Tegner>()
+                .setInitialDelay(java.time.Duration.between(naa, forste).toMillis() + 1_000L, TimeUnit.MILLISECONDS)
+                .build()
+        )
+    }
+
     private fun nett() = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
     fun startPeriodisk(c: Context) {
@@ -138,6 +162,15 @@ object Oppdatering {
             "naa", ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<Henter>().setConstraints(nett()).build()
         )
+    }
+}
+
+/** Tegner liste-widgetene på nytt (uten nettkall) og planlegger neste gang. */
+class Tegner(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
+    override suspend fun doWork(): Result {
+        ListeWidget().updateAll(applicationContext)
+        Oppdatering.planleggTegning(applicationContext)
+        return Result.success()
     }
 }
 

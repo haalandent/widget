@@ -3,6 +3,8 @@ package no.haalandent.widget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.SystemClock
+import android.widget.RemoteViews
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
@@ -18,6 +20,7 @@ import androidx.glance.GlanceTheme
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -135,7 +138,18 @@ private fun Innhold(c: Context, p: Preferences, oppsett: Intent) {
             Text("Ingen flere i dag", style = TextStyle(color = svak, fontSize = 13.sp))
             return@Column
         }
-        val linjer = grupper(liste, naa.toLocalDate(), ZoneId.systemDefault())
+        // «Neste»: første aktivitet med klokkeslett i dag som pågår eller kommer, og ikke er ferdig
+        val neste = liste.firstOrNull { r ->
+            val start = r.start ?: return@firstOrNull false
+            !r.heldag && !r.forfalt && r.ferdig != true &&
+                start.atZoneSameInstant(ZoneId.systemDefault()).toLocalDate() == naa.toLocalDate() &&
+                (start.isAfter(naa) || (r.slutt?.isAfter(naa) == true))
+        }
+        if (neste != null) {
+            NesteKort(c, neste, naa)
+            Spacer(GlanceModifier.height(6.dp))
+        }
+        val linjer = grupper(liste.filter { it !== neste }, naa.toLocalDate(), ZoneId.systemDefault())
         LazyColumn {
             items(linjer) { l ->
                 when (l) {
@@ -145,6 +159,68 @@ private fun Innhold(c: Context, p: Preferences, oppsett: Intent) {
             }
         }
     }
+}
+
+/** Fremhevet kort for førstkommende aktivitet, med grov tid eller levende nedtelling siste time. */
+@Composable
+private fun NesteKort(c: Context, r: Rad, naa: OffsetDateTime) {
+    val sone = ZoneId.systemDefault()
+    val tekst = ColorProvider(R.color.neste_tekst)
+    val svak = ColorProvider(R.color.neste_svak)
+    val start = r.start!!
+    val pagar = !start.isAfter(naa)
+    val tid = start.atZoneSameInstant(sone).format(klokke) +
+        (r.slutt?.let { "–" + it.atZoneSameInstant(sone).format(klokke) } ?: "")
+    val minutter = java.time.Duration.between(naa, start).toMinutes()
+    Column(
+        modifier = GlanceModifier.fillMaxWidth().cornerRadius(12.dp)
+            .background(ColorProvider(R.color.neste_bg)).padding(horizontal = 10.dp, vertical = 8.dp)
+            .let { m -> if (r.url != null) m.clickable(visUrl(r.url)) else m }
+    ) {
+        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (pagar) "NÅ" else "NESTE",
+                style = TextStyle(color = svak, fontSize = 11.sp, fontWeight = FontWeight.Bold))
+            Spacer(GlanceModifier.defaultWeight())
+            Text(tid, style = TextStyle(color = svak, fontSize = 12.sp))
+        }
+        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(listOfNotNull(r.ikon, r.tekst).joinToString(" "), modifier = GlanceModifier.defaultWeight(),
+                style = TextStyle(color = tekst, fontSize = 18.sp, fontWeight = FontWeight.Bold), maxLines = 2)
+            if (r.ferdig != null && r.handling != null) {
+                Text(if (r.ferdig) "☑" else "☐",
+                    modifier = GlanceModifier.padding(start = 8.dp)
+                        .clickable(actionRunCallback<KryssAv>(actionParametersOf(handlingKey to r.handling))),
+                    style = TextStyle(color = tekst, fontSize = 24.sp))
+            }
+        }
+        r.steg?.let { st ->
+            Text("▸ ${st.tekst}" + if (st.antall > 1) "  ${st.nr}/${st.antall}" else "",
+                style = TextStyle(color = tekst, fontSize = 14.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+        }
+        r.undertekst?.let { Text(it, style = TextStyle(color = svak, fontSize = 12.sp), maxLines = 1) }
+        Spacer(GlanceModifier.height(2.dp))
+        when {
+            pagar -> Text(r.slutt?.let { "Pågår · til " + it.atZoneSameInstant(sone).format(klokke) } ?: "Nå",
+                style = TextStyle(color = tekst, fontSize = 15.sp, fontWeight = FontWeight.Bold))
+            minutter < 60 -> {
+                // Android teller ned selv; base i elapsedRealtime
+                val rv = RemoteViews(c.packageName, R.layout.nedtelling)
+                val ms = java.time.Duration.between(OffsetDateTime.now(sone), start).toMillis()
+                rv.setChronometer(R.id.nedtelling, SystemClock.elapsedRealtime() + ms, "om %s", true)
+                rv.setChronometerCountDown(R.id.nedtelling, true)
+                AndroidRemoteViews(rv)
+            }
+            else -> Text(omTid(minutter),
+                style = TextStyle(color = tekst, fontSize = 15.sp, fontWeight = FontWeight.Bold))
+        }
+    }
+}
+
+/** «om 2 t 10 min», «om 3 t». */
+private fun omTid(minutter: Long): String {
+    val t = minutter / 60
+    val m = minutter % 60
+    return "om " + listOfNotNull(if (t > 0) "$t t" else null, if (m > 0) "$m min" else null).joinToString(" ")
 }
 
 /** Datoskille: tynn linje (ikke over den første) og fet dato, som i Samsung Kalender. */
