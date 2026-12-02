@@ -135,11 +135,28 @@ private fun Innhold(c: Context, p: Preferences, oppsett: Intent) {
             Text("Ingen flere i dag", style = TextStyle(color = svak, fontSize = 13.sp))
             return@Column
         }
+        val linjer = grupper(liste, naa.toLocalDate(), ZoneId.systemDefault())
         LazyColumn {
-            items(liste) { r ->
-                RadVisning(r, tekstFarge, svak, Bilder.lokal(c, modul, r.bilde))
+            items(linjer) { l ->
+                when (l) {
+                    is Linje.Dato -> DatoOverskrift(l, tekstFarge)
+                    is Linje.R -> RadVisning(l.rad, tekstFarge, svak, Bilder.lokal(c, modul, l.rad.bilde))
+                }
             }
         }
+    }
+}
+
+/** Datoskille: tynn linje (ikke over den første) og fet dato, som i Samsung Kalender. */
+@Composable
+private fun DatoOverskrift(d: Linje.Dato, tekstFarge: ColorProvider) {
+    Column(modifier = GlanceModifier.fillMaxWidth().padding(top = if (d.forste) 0.dp else 8.dp, bottom = 2.dp)) {
+        if (!d.forste) {
+            Box(modifier = GlanceModifier.fillMaxWidth().height(1.dp).background(GlanceTheme.colors.outline)) {}
+            Spacer(GlanceModifier.height(6.dp))
+        }
+        Text(d.tekst, style = TextStyle(color = tekstFarge, fontSize = 14.sp, fontWeight = FontWeight.Bold),
+            maxLines = 1)
     }
 }
 

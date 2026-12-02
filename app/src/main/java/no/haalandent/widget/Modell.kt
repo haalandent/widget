@@ -90,3 +90,44 @@ fun widgetFor(c: Context, id: GlanceId): GlanceAppWidget =
         "knapper" -> KnappWidget()
         else -> ListeWidget()
     }
+
+/** En linje i liste-widgeten: datooverskrift eller rad. */
+sealed class Linje {
+    data class Dato(val tekst: String, val forste: Boolean) : Linje()
+    data class R(val rad: Rad) : Linje()
+}
+
+private val datoOverskrift = java.time.format.DateTimeFormatter.ofPattern("EEE d. MMM", java.util.Locale.forLanguageTag("nb"))
+
+/**
+ * Grupperer rader per dato (lokal dato for `start`), sortert på dato, så heldag, så klokkeslett.
+ * Forfalte rader samles øverst under «Forfalt». Er alt på samme dag (i dag), vises ingen overskrift.
+ */
+fun grupper(rader: List<Rad>, idag: java.time.LocalDate, sone: java.time.ZoneId): List<Linje> {
+    // Pågående flerdagers som startet før i dag hører til i dag
+    fun dato(r: Rad) = maxOf(r.start?.atZoneSameInstant(sone)?.toLocalDate() ?: idag, idag)
+    val forfalt = rader.filter { it.forfalt }
+    val grupper = rader.filterNot { it.forfalt }.groupBy { dato(it) }.toSortedMap()
+    val sortert = grupper.mapValues { (_, l) ->
+        l.sortedWith(compareBy<Rad>({ !it.heldag }, { it.start }))
+    }
+    if (forfalt.isEmpty() && (sortert.isEmpty() || (sortert.size == 1 && sortert.firstKey() == idag))) {
+        return sortert.values.flatten().map { Linje.R(it) }
+    }
+    val ut = mutableListOf<Linje>()
+    if (forfalt.isNotEmpty()) {
+        ut += Linje.Dato("Forfalt", true)
+        forfalt.forEach { ut += Linje.R(it) }
+    }
+    for ((d, l) in sortert) {
+        val navn = d.format(datoOverskrift).replaceFirstChar { it.uppercase() }
+        val tekst = when (d) {
+            idag -> "I dag, $navn"
+            idag.plusDays(1) -> "I morgen, $navn"
+            else -> navn
+        }
+        ut += Linje.Dato(tekst, ut.isEmpty())
+        l.forEach { ut += Linje.R(it) }
+    }
+    return ut
+}
