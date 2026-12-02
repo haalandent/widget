@@ -111,7 +111,7 @@ fun grupper(rader: List<Rad>, idag: java.time.LocalDate, sone: java.time.ZoneId)
     val sortert = grupper.mapValues { (_, l) ->
         l.sortedWith(compareBy<Rad>({ !it.heldag }, { it.start }))
     }
-    if (forfalt.isEmpty() && (sortert.isEmpty() || (sortert.size == 1 && sortert.firstKey() == idag))) {
+    if (forfalt.isEmpty() && (sortert.isEmpty() || (sortert.size == 1 && sortert.keys.first() == idag))) {
         return sortert.values.flatten().map { Linje.R(it) }
     }
     val ut = mutableListOf<Linje>()
