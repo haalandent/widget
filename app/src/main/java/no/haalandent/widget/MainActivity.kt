@@ -50,6 +50,10 @@ class MainActivity : ComponentActivity() {
     private var moduler by mutableStateOf(listOf<Modul>())
     private var melding by mutableStateOf<String?>(null)
     private var arbeider by mutableStateOf(false)
+    private var oppfrisk by mutableStateOf(0) // tegner alarmoppsettet på nytt (tillatelser kan være endret)
+
+    private val varselTillatelse = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { oppfrisk++ }
 
     private val skann = registerForActivityResult(ScanContract()) { res ->
         res.contents?.let { behandle(Uri.parse(it)) }
@@ -70,10 +74,13 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         moduler = Lager.moduler(this)
+        oppfrisk++
         Oppdatering.hentNaa(this)
         lifecycleScope.launch {
             for (m in Lager.moduler(this@MainActivity)) runCatching { Api.oppdaterTyper(this@MainActivity, m) }
             moduler = Lager.moduler(this@MainActivity)
+            AlarmPlanlegger.synk(this@MainActivity)
+            oppfrisk++
         }
     }
 
@@ -158,6 +165,13 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+
+            AlarmOppsett(this@MainActivity, moduler, oppfrisk,
+                endret = {
+                    moduler = Lager.moduler(this@MainActivity)
+                    lifecycleScope.launch { AlarmPlanlegger.synk(this@MainActivity); oppfrisk++ }
+                },
+                beOmVarsler = { varselTillatelse.launch(android.Manifest.permission.POST_NOTIFICATIONS) })
 
             Spacer(Modifier.height(8.dp))
             Text(

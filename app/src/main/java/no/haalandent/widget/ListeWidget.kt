@@ -349,5 +349,6 @@ class KryssAv : ActionCallback {
         }
         Oppdatering.hentWidget(context, glanceId)
         Oppdatering.hentNaa(context) // andre widgets kan vise samme rad
+        AlarmPlanlegger.synkSnart(context) // en registrering kan fjerne en alarm
     }
 }

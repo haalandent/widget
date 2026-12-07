@@ -177,6 +177,7 @@ class Tegner(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
 class Henter(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     override suspend fun doWork(): Result {
         Oppdatering.hentAlle(applicationContext)
+        AlarmPlanlegger.synk(applicationContext)
         return Result.success()
     }
 }

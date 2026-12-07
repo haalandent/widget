@@ -21,6 +21,8 @@ data class Modul(
     val tokenKryptert: String?,
     val typer: JSONArray,
     val ny: JSONObject? = null,   // {tittel, url med {dato}} fra roten, valgfri
+    val alarmerSpek: JSONObject? = null,  // {tittel, param} fra roten: modulen har /alarmer
+    val alarmValg: String? = null,        // lokalt: alarm på for denne telefonen, med param ("person=3"); null = av
 ) {
     val erDemo get() = url == DEMO_URL
 
@@ -28,6 +30,8 @@ data class Modul(
         .put("id", id).put("url", url).put("tittel", tittel)
         .put("token", tokenKryptert ?: JSONObject.NULL).put("typer", typer)
         .put("ny", ny ?: JSONObject.NULL)
+        .put("alarmer", alarmerSpek ?: JSONObject.NULL)
+        .put("alarm_valg", alarmValg ?: JSONObject.NULL)
 
     companion object {
         fun fraJson(o: JSONObject) = Modul(
@@ -37,6 +41,8 @@ data class Modul(
             tokenKryptert = o.optString("token").takeIf { it.isNotEmpty() && it != "null" },
             typer = o.optJSONArray("typer") ?: JSONArray(),
             ny = o.optJSONObject("ny"),
+            alarmerSpek = o.optJSONObject("alarmer"),
+            alarmValg = if (o.isNull("alarm_valg")) null else o.optString("alarm_valg").takeIf { it.isNotEmpty() },
         )
     }
 }
@@ -65,15 +71,20 @@ object Lager {
 
     /** Legger til eller erstatter (samme url). Returnerer modulens id. */
     fun leggTil(c: Context, url: String, tittel: String, token: String?, typer: JSONArray,
-                ny: JSONObject? = null): String {
+                ny: JSONObject? = null, alarmerSpek: JSONObject? = null): String {
         val liste = moduler(c).toMutableList()
         val gammel = liste.firstOrNull { it.url == url }
         val id = gammel?.id ?: UUID.randomUUID().toString()
         liste.removeAll { it.url == url }
-        liste.add(Modul(id, url, tittel, token?.let { krypter(it) }, typer, ny))
+        // Alarmvalget er lokalt og beholdes; slås av hvis modulen ikke lenger har alarmer
+        val valg = gammel?.alarmValg?.takeIf { alarmerSpek != null }
+        liste.add(Modul(id, url, tittel, token?.let { krypter(it) }, typer, ny, alarmerSpek, valg))
         lagre(c, liste)
         return id
     }
+
+    fun settAlarm(c: Context, id: String, valg: String?) =
+        lagre(c, moduler(c).map { if (it.id == id) it.copy(alarmValg = valg) else it })
 
     fun fjern(c: Context, id: String) = lagre(c, moduler(c).filterNot { it.id == id })
 

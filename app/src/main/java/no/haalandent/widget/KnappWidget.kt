@@ -212,5 +212,6 @@ class TrykkKnapp : ActionCallback {
         }
         Oppdatering.hentWidget(context, glanceId, beholdMelding = true)
         Oppdatering.planlegg(context) // neste henting ved gyldig_til (f.eks. når «Angre» forsvinner)
+        AlarmPlanlegger.synkSnart(context) // f.eks. «Lagt» kan flytte ring_kl, «💊» fjerner alarmen
     }
 }

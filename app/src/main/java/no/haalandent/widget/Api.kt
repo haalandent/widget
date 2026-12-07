@@ -23,7 +23,7 @@ object Api {
     /** Paring: engangskode -> token. Returnerer modulens id i lageret. */
     suspend fun par(c: Context, url: String, kode: String): String {
         if (url == DEMO_URL) {
-            return Lager.leggTil(c, DEMO_URL, "Demo", null, Demo.typer())
+            return Lager.leggTil(c, DEMO_URL, "Demo", null, Demo.typer(), null, DemoAlarm.spek())
         }
         val base = url.trimEnd('/')
         require(base.startsWith("https://")) { "Bare https-adresser støttes" }
@@ -32,15 +32,18 @@ object Api {
         val token = svar.getString("token")
         val rot = kall("GET", "$base$STI", token, null)
         return Lager.leggTil(c, base, rot.optString("tittel", svar.optString("tittel", base)),
-            token, rot.optJSONArray("typer") ?: JSONArray(), rot.optJSONObject("ny"))
+            token, rot.optJSONArray("typer") ?: JSONArray(), rot.optJSONObject("ny"), rot.optJSONObject("alarmer"))
     }
 
     /** Henter typer på nytt (f.eks. etter at modulen har fått nye). */
     suspend fun oppdaterTyper(c: Context, m: Modul) {
-        if (m.erDemo) return
+        if (m.erDemo) {
+            Lager.leggTil(c, DEMO_URL, "Demo", null, Demo.typer(), null, DemoAlarm.spek())
+            return
+        }
         val rot = kall("GET", "${m.url}$STI", tokenFor(c, m), null)
         Lager.leggTil(c, m.url, rot.optString("tittel", m.tittel), Lager.token(m),
-            rot.optJSONArray("typer") ?: JSONArray(), rot.optJSONObject("ny"))
+            rot.optJSONArray("typer") ?: JSONArray(), rot.optJSONObject("ny"), rot.optJSONObject("alarmer"))
     }
 
     suspend fun hent(c: Context, m: Modul, type: String, param: String): JSONObject {
@@ -60,18 +63,25 @@ object Api {
         return kall("POST", "${m.url}$STI/handling", tokenFor(c, m), JSONObject().put("id", id), c, m)
     }
 
+    /** GET /alarmer (kjoreregler 9). `tidsfrist` i ms (kort når alarmen er i ferd med å ringe). */
+    suspend fun alarmer(c: Context, m: Modul, param: String, tidsfrist: Int = 15_000): JSONObject {
+        if (m.erDemo) return DemoAlarm.hent(c)
+        val q = if (param.isBlank()) "" else "?$param"
+        return kall("GET", "${m.url}$STI/alarmer$q", tokenFor(c, m), null, c, m, tidsfrist)
+    }
+
     private fun tokenFor(c: Context, m: Modul): String =
         Lager.token(m) ?: throw ApiFeil(401, "Tilgangen er trukket. Legg til modulen på nytt.")
 
     private suspend fun kall(
         metode: String, adresse: String, token: String?, body: JSONObject?,
-        c: Context? = null, m: Modul? = null,
+        c: Context? = null, m: Modul? = null, tidsfrist: Int = 15_000,
     ): JSONObject = withContext(Dispatchers.IO) {
         val con = URL(adresse).openConnection() as HttpURLConnection
         try {
             con.requestMethod = metode
-            con.connectTimeout = 10_000
-            con.readTimeout = 15_000
+            con.connectTimeout = minOf(10_000, tidsfrist)
+            con.readTimeout = tidsfrist
             con.setRequestProperty("Accept", "application/json")
             if (token != null) con.setRequestProperty("Authorization", "Bearer $token")
             if (body != null) {
@@ -187,6 +197,7 @@ object Demo {
 
     fun handling(c: Context, id: String): JSONObject {
         if (id.startsWith("sovn|")) return DemoSovn.handling(c, id)
+        if (id.startsWith("demoalarm|")) return DemoAlarm.handling(c, id)
         val s = Lager.demoFerdig(c).toMutableSet()
         val ny = s.add(id)
         if (!ny) s.remove(id)
@@ -270,5 +281,47 @@ object DemoSovn {
         }
         e.putString("linjer", linjer.toString()).apply()
         return JSONObject().put("melding", if (valg == "angre") "Angret" else "Registrert $kl").put("oppdater", true)
+    }
+}
+
+/** Demo-alarmer: to oppdiktede medisintidspunkter, om 2 og 32 min fra første henting. */
+object DemoAlarm {
+    private fun p(c: Context) = c.getSharedPreferences("demo_alarm", Context.MODE_PRIVATE)
+    private val fmt = DateTimeFormatter.ofPattern("HH:mm")
+
+    fun spek(): JSONObject = JSONObject().put("tittel", "Medisinalarm (demo)").put("param", JSONArray())
+
+    fun hent(c: Context): JSONObject {
+        val pr = p(c)
+        val naa = System.currentTimeMillis()
+        var base = pr.getLong("base", 0L)
+        // Ny runde når forrige er over (siste stopp passert)
+        if (base == 0L || naa > base + 30 * 60_000L + 60 * 60_000L) {
+            base = (naa / 60_000L + 2) * 60_000L
+            pr.edit().putLong("base", base).putStringSet("gitt", emptySet()).apply()
+        }
+        val gitt = pr.getStringSet("gitt", emptySet())!!
+        val sone = ZoneId.systemDefault()
+        fun iso(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(sone).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+        val alarmer = JSONArray()
+        for ((n, kl) in listOf(base, base + 30 * 60_000L).withIndex()) {
+            val id = "demoalarm|$n|$kl"
+            val klTekst = java.time.Instant.ofEpochMilli(kl).atZone(sone).format(fmt)
+            alarmer.put(JSONObject().put("id", id).put("kl", iso(kl)).put("ring_kl", iso(kl))
+                .put("stopp_kl", iso(kl + 60 * 60_000L))
+                .put("status", if (id in gitt) "gitt" else "venter").put("ring", true).put("grunn", JSONObject.NULL)
+                .put("tittel", "Medisin kl. $klTekst – Demo").put("tekst", "Ikke registrert som gitt. (oppdiktet)")
+                .put("handling", id))
+        }
+        return JSONObject().put("tittel", "Medisin – Demo").put("oppdatert", iso(naa))
+            .put("gyldig_til", iso(naa + 30 * 60_000L)).put("alarmer", alarmer)
+    }
+
+    fun handling(c: Context, id: String): JSONObject {
+        val pr = p(c)
+        val s = pr.getStringSet("gitt", emptySet())!!.toMutableSet()
+        val ny = s.add(id)
+        pr.edit().putStringSet("gitt", s).apply()
+        return JSONObject().put("melding", if (ny) "Registrert som gitt" else "Allerede registrert").put("oppdater", true)
     }
 }
