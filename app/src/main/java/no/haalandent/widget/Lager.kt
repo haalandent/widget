@@ -42,7 +42,8 @@ data class Modul(
             typer = o.optJSONArray("typer") ?: JSONArray(),
             ny = o.optJSONObject("ny"),
             alarmerSpek = o.optJSONObject("alarmer"),
-            alarmValg = if (o.isNull("alarm_valg")) null else o.optString("alarm_valg").takeIf { it.isNotEmpty() },
+            // "" = på uten param (f.eks. demo); bare manglende/null = av
+            alarmValg = if (!o.has("alarm_valg") || o.isNull("alarm_valg")) null else o.optString("alarm_valg"),
         )
     }
 }
