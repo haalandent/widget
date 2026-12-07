@@ -76,8 +76,8 @@ object AlarmPlanlegger {
     suspend fun synk(c: Context) {
         var gyldig = Long.MAX_VALUE
         for (m in Lager.moduler(c)) {
-            val valg = m.alarmValg ?: continue
-            runCatching { Api.alarmer(c, m, valg) }.onSuccess { svar ->
+            if (m.alarmValg == null) continue
+            runCatching { Api.alarmerAlle(c, m) }.onSuccess { svar ->
                 p(c).edit().putString("svar_${m.id}", svar.toString()).apply()
                 svar.str("gyldig_til")?.let { tid(it) }?.let { gyldig = minOf(gyldig, it.toInstant().toEpochMilli()) }
             }

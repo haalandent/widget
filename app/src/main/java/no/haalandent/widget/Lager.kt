@@ -22,9 +22,12 @@ data class Modul(
     val typer: JSONArray,
     val ny: JSONObject? = null,   // {tittel, url med {dato}} fra roten, valgfri
     val alarmerSpek: JSONObject? = null,  // {tittel, param} fra roten: modulen har /alarmer
-    val alarmValg: String? = null,        // lokalt: alarm på for denne telefonen, med param ("person=3"); null = av
+    val alarmValg: String? = null,        // lokalt: alarm på, én spørring per linje ("person=3\nperson=5"); null = av
 ) {
     val erDemo get() = url == DEMO_URL
+
+    /** Én /alarmer-spørring per valgt person ("" = uten param). Tom = av. */
+    val alarmSporringer: List<String> get() = alarmValg?.split("\n") ?: emptyList()
 
     fun tilJson() = JSONObject()
         .put("id", id).put("url", url).put("tittel", tittel)

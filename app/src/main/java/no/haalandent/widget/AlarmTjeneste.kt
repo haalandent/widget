@@ -155,8 +155,8 @@ class AlarmTjeneste : Service() {
         val n = nokkel ?: return Sjekk.Ferdig
         val modulId = n.substringBefore("|")
         val m = Lager.modul(this, modulId) ?: return Sjekk.Ferdig
-        val valg = m.alarmValg ?: return Sjekk.Ferdig
-        val svar = runCatching { Api.alarmer(this, m, valg, tidsfrist) }.getOrNull() ?: return Sjekk.Feil
+        if (m.alarmValg == null) return Sjekk.Ferdig
+        val svar = runCatching { Api.alarmerAlle(this, m, tidsfrist) }.getOrNull() ?: return Sjekk.Feil
         getSharedPreferences("alarm", MODE_PRIVATE).edit().putString("svar_$modulId", svar.toString()).apply()
         val a = Alarm.liste(modulId, svar).firstOrNull { it.nokkel == n } ?: return Sjekk.Ferdig
         return if (!a.venter || !a.ring) Sjekk.Ferdig else Sjekk.Venter(a)

@@ -12,6 +12,8 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -69,7 +71,7 @@ private fun krav(a: Activity, beOmVarsler: () -> Unit): List<Krav> {
 }
 
 /** Medisinalarm i oppsettet: bryter + person per modul som har /alarmer, tillatelser, planlagte, test. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AlarmOppsett(a: Activity, moduler: List<Modul>, @Suppress("UNUSED_PARAMETER") oppfrisk: Int,
                  endret: () -> Unit, beOmVarsler: () -> Unit) {
@@ -91,19 +93,23 @@ fun AlarmOppsett(a: Activity, moduler: List<Modul>, @Suppress("UNUSED_PARAMETER"
                     })
                 }
                 if (m.alarmValg != null) {
-                    val param = spek.optJSONArray("param")
-                    if (param != null) for (i in 0 until param.length()) {
-                        val p = param.getJSONObject(i)
+                    // Flervalg på første param (person): én /alarmer-spørring per valgt verdi
+                    val p = spek.optJSONArray("param")?.optJSONObject(0)
+                    if (p != null) {
                         val navn = p.getString("navn")
-                        val valgt = Uri.parse("x://x?${m.alarmValg}").getQueryParameter(navn)
-                        Text(p.optString("tittel", navn), style = MaterialTheme.typography.bodySmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val valgte = m.alarmSporringer.mapNotNull { Uri.parse("x://x?$it").getQueryParameter(navn) }.toSet()
+                        Text(p.optString("tittel", navn) + " (velg én eller flere)", style = MaterialTheme.typography.bodySmall)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             val v = p.optJSONArray("valg")
                             if (v != null) for (j in 0 until v.length()) {
                                 val o = v.getJSONObject(j)
                                 val verdi = o.getString("verdi")
-                                FilterChip(selected = valgt == verdi, onClick = {
-                                    Lager.settAlarm(a, m.id, "${Uri.encode(navn)}=${Uri.encode(verdi)}")
+                                FilterChip(selected = verdi in valgte, onClick = {
+                                    val ny = if (verdi in valgte) valgte - verdi else valgte + verdi
+                                    // Rekkefølge som i modulens liste
+                                    val ordnet = (0 until v.length()).map { v.getJSONObject(it).getString("verdi") }.filter { it in ny }
+                                    Lager.settAlarm(a, m.id, if (ordnet.isEmpty()) null
+                                        else ordnet.joinToString("\n") { "${Uri.encode(navn)}=${Uri.encode(it)}" })
                                     endret()
                                 }, label = { Text(o.optString("tekst", verdi)) })
                             }

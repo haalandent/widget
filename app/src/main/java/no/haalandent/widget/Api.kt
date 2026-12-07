@@ -70,6 +70,27 @@ object Api {
         return kall("GET", "${m.url}$STI/alarmer$q", tokenFor(c, m), null, c, m, tidsfrist)
     }
 
+    /**
+     * /alarmer for alle valgte personer, slått sammen til ett svar (laveste gyldig_til).
+     * Feiler ett kall, feiler hele (planleggeren beholder da forrige liste; tjenesten ringer likevel).
+     */
+    suspend fun alarmerAlle(c: Context, m: Modul, tidsfrist: Int = 15_000): JSONObject {
+        val alle = JSONArray()
+        var gyldig: String? = null
+        var tittel: String? = null
+        for (q in m.alarmSporringer) {
+            val svar = alarmer(c, m, q, tidsfrist)
+            val a = svar.optJSONArray("alarmer") ?: JSONArray()
+            for (i in 0 until a.length()) alle.put(a.get(i))
+            val g = svar.str("gyldig_til")
+            val forrige = tid(gyldig)
+            if (g != null && (forrige == null || tid(g)?.isBefore(forrige) == true)) gyldig = g
+            if (tittel == null) tittel = svar.str("tittel")
+        }
+        return JSONObject().put("tittel", tittel ?: JSONObject.NULL).put("gyldig_til", gyldig ?: JSONObject.NULL)
+            .put("alarmer", alle)
+    }
+
     private fun tokenFor(c: Context, m: Modul): String =
         Lager.token(m) ?: throw ApiFeil(401, "Tilgangen er trukket. Legg til modulen på nytt.")
 
