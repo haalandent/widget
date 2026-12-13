@@ -131,3 +131,26 @@ fun grupper(rader: List<Rad>, idag: java.time.LocalDate, sone: java.time.ZoneId)
     }
     return ut
 }
+
+/**
+ * Når Glance feiler under tegning: vis feilen (klasse, melding, øverste linjer i vår kode) i stedet
+ * for «Kan ikke vise innhold», og lagre den så den også vises i appen. Trykk åpner appen.
+ */
+fun visWidgetFeil(c: Context, appWidgetId: Int, widget: String, t: Throwable) {
+    val linjer = t.stackTrace.filter { it.className.startsWith("no.haalandent") }.take(4)
+        .joinToString("\n") { "${it.fileName}:${it.lineNumber} ${it.methodName}" }
+    val tekst = "${t.javaClass.simpleName}: ${t.message ?: ""}".take(400) +
+        (t.cause?.let { "\nÅrsak: ${it.javaClass.simpleName}: ${it.message ?: ""}".take(300) } ?: "") +
+        (if (linjer.isNotEmpty()) "\n$linjer" else "")
+    c.getSharedPreferences("lager", Context.MODE_PRIVATE).edit()
+        .putString("siste_widgetfeil", "$widget (${java.time.LocalDateTime.now().withNano(0)}):\n$tekst").apply()
+    val rv = android.widget.RemoteViews(c.packageName, R.layout.widget_feil)
+    rv.setTextViewText(R.id.feil_tittel, "Widgetfeil ($widget, app ${versjon(c)})")
+    rv.setTextViewText(R.id.feil_tekst, tekst)
+    rv.setOnClickPendingIntent(R.id.feil_rot, android.app.PendingIntent.getActivity(c, 0,
+        android.content.Intent(c, MainActivity::class.java), android.app.PendingIntent.FLAG_IMMUTABLE))
+    AppWidgetManager.getInstance(c).updateAppWidget(appWidgetId, rv)
+}
+
+fun versjon(c: Context): String =
+    runCatching { c.packageManager.getPackageInfo(c.packageName, 0).versionName }.getOrNull() ?: "?"

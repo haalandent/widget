@@ -73,6 +73,10 @@ class MaanedWidgetMottaker : GlanceAppWidgetReceiver() {
  */
 class MaanedWidget : GlanceAppWidget() {
     override val stateDefinition = PreferencesGlanceStateDefinition
+
+    override fun onCompositionError(context: Context, glanceId: GlanceId, appWidgetId: Int, throwable: Throwable) {
+        visWidgetFeil(context, appWidgetId, "Måned", throwable)
+    }
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {

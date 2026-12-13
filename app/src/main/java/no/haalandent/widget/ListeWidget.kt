@@ -74,6 +74,10 @@ private val handlingKey = ActionParameters.Key<String>("handling")
 class ListeWidget : GlanceAppWidget() {
     override val stateDefinition = PreferencesGlanceStateDefinition
 
+    override fun onCompositionError(context: Context, glanceId: GlanceId, appWidgetId: Int, throwable: Throwable) {
+        visWidgetFeil(context, appWidgetId, "Liste", throwable)
+    }
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val oppsett = Intent(context, KonfigActivity::class.java)

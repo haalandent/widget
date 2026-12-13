@@ -166,6 +166,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            // Siste widgetfeil (fra onCompositionError), for feilsøking
+            getSharedPreferences("lager", MODE_PRIVATE).getString("siste_widgetfeil", null)?.let { f ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text("Siste widgetfeil", style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.error)
+                        Text(f, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = {
+                            getSharedPreferences("lager", MODE_PRIVATE).edit().remove("siste_widgetfeil").apply()
+                            oppfrisk++
+                        }) { Text("Fjern") }
+                    }
+                }
+            }
+
             AlarmOppsett(this@MainActivity, moduler, oppfrisk,
                 endret = {
                     moduler = Lager.moduler(this@MainActivity)

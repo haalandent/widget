@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vises i stedet for Glance sin «Kan ikke vise innhold», med selve feilen -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/feil_rot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#1B1D23"
+    android:orientation="vertical"
+    android:padding="12dp">
+    <TextView
+        android:id="@+id/feil_tittel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="#FFC069"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+    <TextView
+        android:id="@+id/feil_tekst"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:textColor="#D8DCE2"
+        android:textSize="11sp" />
+</LinearLayout>

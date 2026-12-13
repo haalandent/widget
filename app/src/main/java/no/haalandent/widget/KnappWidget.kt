@@ -67,6 +67,10 @@ private const val VENTER_MAKS_MS = 30_000L
 class KnappWidget : GlanceAppWidget() {
     override val stateDefinition = PreferencesGlanceStateDefinition
 
+    override fun onCompositionError(context: Context, glanceId: GlanceId, appWidgetId: Int, throwable: Throwable) {
+        visWidgetFeil(context, appWidgetId, "Knapper", throwable)
+    }
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val oppsett = Intent(context, KonfigActivity::class.java)
