@@ -65,7 +65,7 @@ private const val VENTER_MAKS_MS = 30_000L
 
 /** Form=knapper: status, inntil 4 linjer og 1–3 knapper som sender /handling uten å åpne noe. */
 class KnappWidget : GlanceAppWidget() {
-    override val stateDefinition = PreferencesGlanceStateDefinition
+    override val stateDefinition = TrygtLager
 
     override fun onCompositionError(context: Context, glanceId: GlanceId, appWidgetId: Int, throwable: Throwable) {
         visWidgetFeil(context, appWidgetId, "Knapper", throwable)
@@ -191,11 +191,11 @@ private fun Knapp(k: JSONObject, opptatt: String?, stor: Boolean, modifier: Glan
 class TrykkKnapp : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val knapp = parameters[knappKey] ?: return
-        val p = getAppWidgetState<Preferences>(context, PreferencesGlanceStateDefinition, glanceId)
+        val p = les(context, glanceId)
         if (venter(p) != null) return // et kall pågår allerede
         val modul = Lager.modul(context, p[N.modul]) ?: return
         // Bekreft straks
-        updateAppWidgetState(context, glanceId) {
+        endre(context, glanceId) {
             it[N.venter] = "$knapp|${System.currentTimeMillis()}"
             it.remove(N.melding)
         }
@@ -203,14 +203,14 @@ class TrykkKnapp : ActionCallback {
         val melding = try {
             Api.handling(context, modul, knapp).optString("melding").takeIf { it.isNotBlank() }
         } catch (e: Exception) {
-            updateAppWidgetState(context, glanceId) {
+            endre(context, glanceId) {
                 it.remove(N.venter)
                 it[N.feil] = e.message ?: "Feil"
             }
             KnappWidget().update(context, glanceId)
             return
         }
-        updateAppWidgetState(context, glanceId) {
+        endre(context, glanceId) {
             it.remove(N.venter)
             if (melding != null) it[N.melding] = melding else it.remove(N.melding)
         }

@@ -45,7 +45,7 @@ object Oppdatering {
 
     /** Henter data for én widget og tegner den på nytt. */
     suspend fun hentWidget(c: Context, id: GlanceId, beholdMelding: Boolean = false) {
-        val p: Preferences = getAppWidgetState(c, PreferencesGlanceStateDefinition, id)
+        val p: Preferences = les(c, id)
         val modul = Lager.modul(c, p[N.modul])
         val type = p[N.type]
         if (modul == null || type == null) {
@@ -55,7 +55,7 @@ object Oppdatering {
         // Bladd måned: med i spørringen, men glem den etter en stund
         var maned = p[N.maned]
         if (maned != null && System.currentTimeMillis() - (p[N.navTid] ?: 0L) > BLAD_TILBAKE_MS) {
-            updateAppWidgetState(c, id) { it.remove(N.maned) }
+            endre(c, id) { it.remove(N.maned) }
             maned = null
         }
         val param = listOfNotNull(p[N.param]?.takeIf { it.isNotBlank() }, maned?.let { "maned=$it" })
@@ -63,7 +63,7 @@ object Oppdatering {
         try {
             val data = Api.hent(c, modul, type, param)
             Bilder.forhandsHent(c, modul, data)
-            updateAppWidgetState(c, id) {
+            endre(c, id) {
                 it[N.data] = data.toString()
                 it.remove(N.feil)
                 it.remove(N.henter)
@@ -78,7 +78,7 @@ object Oppdatering {
     }
 
     private suspend fun settFeil(c: Context, id: GlanceId, melding: String?) {
-        updateAppWidgetState(c, id) {
+        endre(c, id) {
             it.remove(N.henter)
             if (melding == null) {
                 it.remove(N.feil)
@@ -108,7 +108,7 @@ object Oppdatering {
     private suspend fun planleggGyldigTil(c: Context, ider: List<GlanceId>) {
         val naa = System.currentTimeMillis()
         val tider = ider.mapNotNull { id ->
-            val p = getAppWidgetState<Preferences>(c, PreferencesGlanceStateDefinition, id)
+            val p = les(c, id)
             p[N.data]?.let { d ->
                 runCatching {
                     OffsetDateTime.parse(JSONObject(d).getString("gyldig_til")).toInstant().toEpochMilli()
@@ -133,7 +133,7 @@ object Oppdatering {
     suspend fun planleggTegning(c: Context) {
         val naa = OffsetDateTime.now()
         val grenser = GlanceAppWidgetManager(c).getGlanceIds(ListeWidget::class.java).flatMap { id ->
-            val d = getAppWidgetState<Preferences>(c, PreferencesGlanceStateDefinition, id)[N.data]
+            val d = les(c, id)[N.data]
                 ?: return@flatMap emptyList()
             runCatching { rader(JSONObject(d)) }.getOrDefault(emptyList())
                 .filter { !it.heldag }

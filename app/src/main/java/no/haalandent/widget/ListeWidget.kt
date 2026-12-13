@@ -72,7 +72,7 @@ private val handlingKey = ActionParameters.Key<String>("handling")
 
 /** Generisk liste-widget for form=liste (Min dag, Familiens dag, ...). */
 class ListeWidget : GlanceAppWidget() {
-    override val stateDefinition = PreferencesGlanceStateDefinition
+    override val stateDefinition = TrygtLager
 
     override fun onCompositionError(context: Context, glanceId: GlanceId, appWidgetId: Int, throwable: Throwable) {
         visWidgetFeil(context, appWidgetId, "Liste", throwable)
@@ -308,7 +308,7 @@ private fun RadVisning(r: Rad, tekstFarge: ColorProvider, svak: ColorProvider, b
 class Oppfrisk : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         // Vis «⟳ …» straks, så trykket synes
-        updateAppWidgetState(context, glanceId) { it[N.henter] = System.currentTimeMillis() }
+        endre(context, glanceId) { it[N.henter] = System.currentTimeMillis() }
         widgetFor(context, glanceId).update(context, glanceId)
         Oppdatering.hentWidget(context, glanceId)
         Oppdatering.planlegg(context)
@@ -335,19 +335,19 @@ fun OppfriskKnapp(p: Preferences, farge: ColorProvider) {
 class KryssAv : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val handling = parameters[handlingKey] ?: return
-        val p = getAppWidgetState<Preferences>(context, PreferencesGlanceStateDefinition, glanceId)
+        val p = les(context, glanceId)
         val modul = Lager.modul(context, p[N.modul]) ?: return
         // Vis avkrysset med en gang
         p[N.data]?.let { d ->
-            updateAppWidgetState(context, glanceId) { it[N.data] = markerFerdig(d, handling) }
+            endre(context, glanceId) { it[N.data] = markerFerdig(d, handling) }
             widgetFor(context, glanceId).update(context, glanceId)
         }
         try {
             Api.handling(context, modul, handling)
         } catch (e: Exception) {
-            updateAppWidgetState(context, glanceId) { it[N.feil] = e.message ?: "Feil" }
+            endre(context, glanceId) { it[N.feil] = e.message ?: "Feil" }
             Oppdatering.hentWidget(context, glanceId) // rull tilbake den optimistiske avkrysningen
-            updateAppWidgetState(context, glanceId) { it[N.feil] = e.message ?: "Feil" }
+            endre(context, glanceId) { it[N.feil] = e.message ?: "Feil" }
             widgetFor(context, glanceId).update(context, glanceId)
             return
         }

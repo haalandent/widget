@@ -122,7 +122,7 @@ class KonfigActivity : ComponentActivity() {
         val query = paramValg.entries.joinToString("&") { (k, v) -> "${Uri.encode(k)}=${Uri.encode(v)}" }
         lifecycleScope.launch {
             val glanceId = GlanceAppWidgetManager(this@KonfigActivity).getGlanceIdBy(widgetId)
-            updateAppWidgetState(this@KonfigActivity, glanceId) {
+            endre(this@KonfigActivity, glanceId) {
                 it[N.modul] = m.id
                 it[N.type] = t.getString("id")
                 it[N.param] = query

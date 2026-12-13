@@ -72,7 +72,7 @@ class MaanedWidgetMottaker : GlanceAppWidgetReceiver() {
  * Trykk på en dag åpner DagActivity; ‹ › og «I dag» blar (?maned=).
  */
 class MaanedWidget : GlanceAppWidget() {
-    override val stateDefinition = PreferencesGlanceStateDefinition
+    override val stateDefinition = TrygtLager
 
     override fun onCompositionError(context: Context, glanceId: GlanceId, appWidgetId: Int, throwable: Throwable) {
         visWidgetFeil(context, appWidgetId, "Måned", throwable)
@@ -327,7 +327,7 @@ private fun Prikker(prikker: org.json.JSONArray?, rute: Dp) {
 class MaanedNav : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val delta = parameters[deltaKey] ?: return
-        val p = getAppWidgetState<Preferences>(context, PreferencesGlanceStateDefinition, glanceId)
+        val p = les(context, glanceId)
         val denne = YearMonth.now(ZoneId.systemDefault())
         val vist = p[N.data]?.let { runCatching { YearMonth.parse(JSONObject(it).getString("maned")) }.getOrNull() }
             ?: p[N.maned]?.let { runCatching { YearMonth.parse(it) }.getOrNull() } ?: denne
@@ -335,7 +335,7 @@ class MaanedNav : ActionCallback {
         // Modulen godtar 12 måneder bak og 24 frem
         if (ny.isBefore(denne.minusMonths(12))) ny = denne.minusMonths(12)
         if (ny.isAfter(denne.plusMonths(24))) ny = denne.plusMonths(24)
-        updateAppWidgetState(context, glanceId) {
+        endre(context, glanceId) {
             if (ny == denne) it.remove(N.maned) else it[N.maned] = ny.toString()
             it[N.navTid] = System.currentTimeMillis()
             it[N.henter] = System.currentTimeMillis()
