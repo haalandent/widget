@@ -21,6 +21,7 @@ data class Alarm(
     val modulId: String, val id: String, val kl: Long, val ringKl: Long, val stoppKl: Long,
     val venter: Boolean, val ring: Boolean, val grunn: String?, val tittel: String, val tekst: String,
     val handling: String?,
+    val knapp: String? = null,   // tittel på handlingsknappen (standard «Gitt»)
 ) {
     val nokkel get() = "$modulId|$id"
 
@@ -30,7 +31,7 @@ data class Alarm(
             Alarm(
                 modulId, o.getString("id"), ms("kl"), ms("ring_kl"), ms("stopp_kl"),
                 o.optString("status") != "gitt", o.optBoolean("ring"), o.str("grunn"),
-                o.optString("tittel", "Alarm"), o.optString("tekst"), o.str("handling"),
+                o.optString("tittel", "Alarm"), o.optString("tekst"), o.str("handling"), o.str("knapp"),
             )
         }.getOrNull()
 
@@ -88,6 +89,13 @@ object AlarmPlanlegger {
             WorkManager.getInstance(c).enqueueUniqueWork("alarm_gyldig", ExistingWorkPolicy.REPLACE,
                 OneTimeWorkRequestBuilder<AlarmSynk>().setInitialDelay(forsinkelse, TimeUnit.MILLISECONDS).build())
         }
+    }
+
+    /** Straks, som hastejobb (vekking fra modulen via UnifiedPush). */
+    fun synkStraks(c: Context) {
+        WorkManager.getInstance(c).enqueueUniqueWork("alarm_vekk", ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<AlarmSynk>()
+                .setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST).build())
     }
 
     /** Snarest (etter handling, når appen åpnes, ved omstart). */
@@ -173,6 +181,18 @@ class AlarmSynk(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
         AlarmPlanlegger.synk(applicationContext)
         return Result.success()
     }
+
+    /** Kreves for hastejobb (vekking) på Android < 12; vises bare kort. */
+    override suspend fun getForegroundInfo(): androidx.work.ForegroundInfo {
+        val nm = applicationContext.getSystemService(android.app.NotificationManager::class.java)
+        if (nm.getNotificationChannel("alarm_sjekk") == null) {
+            nm.createNotificationChannel(android.app.NotificationChannel("alarm_sjekk", "Alarm: sjekker status",
+                android.app.NotificationManager.IMPORTANCE_MIN))
+        }
+        val n = androidx.core.app.NotificationCompat.Builder(applicationContext, "alarm_sjekk")
+            .setSmallIcon(R.drawable.ic_app).setContentTitle("Sjekker alarmer …").build()
+        return androidx.work.ForegroundInfo(4713, n)
+    }
 }
 
 /** Det som vises i AlarmActivity mens en alarm ringer (samme prosess som tjenesten). */
@@ -180,6 +200,7 @@ object AlarmTilstand {
     data class Visning(
         val nokkel: String, val tittel: String, val tekst: String,
         val status: String? = null, val ferdig: Boolean = false, val arbeider: Boolean = false,
+        val knapp: String? = "Gitt",  // null = ingen handlingsknapp (alarmen har ingen `handling`)
     )
 
     val visning = MutableStateFlow<Visning?>(null)

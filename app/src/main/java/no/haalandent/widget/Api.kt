@@ -91,6 +91,16 @@ object Api {
             .put("alarmer", alle)
     }
 
+    /** PUT /vekk {endpoint}: modulen lagrer UnifiedPush-endepunktet for dette tokenet. */
+    suspend fun vekkSett(c: Context, m: Modul, endpoint: String) {
+        kall("PUT", "${m.url}$STI/vekk", tokenFor(c, m), JSONObject().put("endpoint", endpoint), c, m)
+    }
+
+    /** DELETE /vekk: modulen glemmer endepunktet. */
+    suspend fun vekkFjern(c: Context, m: Modul) {
+        kall("DELETE", "${m.url}$STI/vekk", tokenFor(c, m), null, c, m)
+    }
+
     private fun tokenFor(c: Context, m: Modul): String =
         Lager.token(m) ?: throw ApiFeil(401, "Tilgangen er trukket. Legg til modulen på nytt.")
 
@@ -119,7 +129,7 @@ object Api {
                 if (status == 401 && c != null && m != null) Lager.slettToken(c, m.id)
                 throw ApiFeil(status, melding)
             }
-            JSONObject(tekst)
+            if (tekst.isBlank()) JSONObject() else JSONObject(tekst)
         } finally {
             con.disconnect()
         }

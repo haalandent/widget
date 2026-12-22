@@ -80,6 +80,8 @@ class MainActivity : ComponentActivity() {
             for (m in Lager.moduler(this@MainActivity)) runCatching { Api.oppdaterTyper(this@MainActivity, m) }
             moduler = Lager.moduler(this@MainActivity)
             AlarmPlanlegger.synk(this@MainActivity)
+            Vekk.oppdater(this@MainActivity)
+            Vekk.synk(this@MainActivity)
             oppfrisk++
         }
     }
@@ -184,6 +186,7 @@ class MainActivity : ComponentActivity() {
             AlarmOppsett(this@MainActivity, moduler, oppfrisk,
                 endret = {
                     moduler = Lager.moduler(this@MainActivity)
+                    Vekk.oppdater(this@MainActivity)
                     lifecycleScope.launch { AlarmPlanlegger.synk(this@MainActivity); oppfrisk++ }
                 },
                 beOmVarsler = { varselTillatelse.launch(android.Manifest.permission.POST_NOTIFICATIONS) })

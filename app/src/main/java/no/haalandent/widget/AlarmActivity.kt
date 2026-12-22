@@ -78,11 +78,12 @@ class AlarmActivity : ComponentActivity() {
             Spacer(Modifier.height(40.dp))
             val aktiv = vis != null && !vis.ferdig && !vis.arbeider
             val form = RoundedCornerShape(18.dp)
-            if (vis?.nokkel != AlarmPlanlegger.TEST) {
+            val knapp = vis?.knapp
+            if (knapp != null) {
                 Button(onClick = { send(AlarmTjeneste.GITT) }, enabled = aktiv, shape = form,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D4F)),
                     modifier = Modifier.fillMaxWidth().height(72.dp)) {
-                    Text("Gitt", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text(knapp, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(14.dp))
             }

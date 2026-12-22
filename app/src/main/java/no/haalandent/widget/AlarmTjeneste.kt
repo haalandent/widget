@@ -125,7 +125,8 @@ class AlarmTjeneste : Service() {
             val a = alarm
             val vTittel = a?.tittel ?: tittel
             val vTekst = a?.tekst ?: tekst
-            AlarmTilstand.visning.value = AlarmTilstand.Visning(n, vTittel, vTekst, status)
+            AlarmTilstand.visning.value = AlarmTilstand.Visning(n, vTittel, vTekst, status,
+                knapp = if (n == AlarmPlanlegger.TEST || a?.handling == null) null else a?.knapp ?: "Gitt")
             ServiceCompat.startForeground(this@AlarmTjeneste, VARSEL_ALARM, varsel(vTittel, vTekst, status),
                 if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
             getSystemService(NotificationManager::class.java).cancel(VARSEL)

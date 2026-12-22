@@ -122,6 +122,23 @@ fun AlarmOppsett(a: Activity, moduler: List<Modul>, @Suppress("UNUSED_PARAMETER"
 
     if (med.none { it.alarmValg != null }) return
 
+    // Vekking (UnifiedPush via ntfy): alarmer kan ringe straks, ikke bare ved 15-min-hentingen
+    med.filter { Vekk.skalHa(it) }.forEach { m ->
+        val ep = Vekk.endepunkt(a, m.id)
+        val sendt = Vekk.sendt(a, m.id)
+        val feil = Vekk.feil(a, m.id)
+        val tekst = when {
+            !Vekk.harDistributor(a) ->
+                "✗ Vekking (${m.tittel}): installer ntfy-appen og sett standardserver til ntfy.haalandent.no"
+            feil != null -> "✗ Vekking (${m.tittel}): $feil"
+            ep == null -> "… Vekking (${m.tittel}): venter på ntfy"
+            ep != sendt -> "… Vekking (${m.tittel}): sender til modulen"
+            else -> "✓ Vekking aktiv (${m.tittel}, ${Uri.parse(ep).host})"
+        }
+        Text(tekst, style = MaterialTheme.typography.bodySmall,
+            color = if (tekst.startsWith("✗")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+    }
+
     // Tillatelser
     val mangler = krav(a, beOmVarsler).filter { !it.ok }
     if (mangler.isEmpty()) {

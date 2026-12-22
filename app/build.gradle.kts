@@ -62,4 +62,5 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    implementation("org.unifiedpush.android:connector:3.0.10") // vekking via ntfy (kjoreregler 9)
 }

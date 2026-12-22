@@ -63,6 +63,15 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <!-- UnifiedPush (ntfy): modulen vekker appen, som henter /alarmer straks -->
+        <service
+            android:name=".VekkTjeneste"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".AlarmMottaker"
             android:exported="false" />
