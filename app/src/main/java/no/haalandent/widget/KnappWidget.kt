@@ -114,40 +114,59 @@ private fun KnappInnhold(p: Preferences, oppsett: Intent) {
         val url = data.str("url")
         val aapne = if (url != null) GlanceModifier.clickable(visUrl(url)) else GlanceModifier
 
-        // Tittel (skiller flere widgets av samme type) + ↻
-        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(data.optString("tittel"), modifier = aapne.defaultWeight(),
-                style = TextStyle(color = svak, fontSize = 11.sp), maxLines = 1)
-            OppfriskKnapp(p, svak)
-        }
-
-        // Status
         val status = data.optJSONObject("status")
-        Row(modifier = aapne.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            status?.str("ikon")?.let {
-                Text(it, style = TextStyle(fontSize = 26.sp))
-                Spacer(GlanceModifier.width(8.dp))
+        val linjer = data.optJSONArray("linjer")
+        val melding = feil ?: p[N.melding]
+        // Lav widget: tittel og undertekst i én liten linje under status, ingen linjer, lave knapper på én rad
+        val kompakt = LocalSize.current.height < 150.dp
+
+        if (kompakt) {
+            Row(modifier = aapne.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                status?.str("ikon")?.let {
+                    Text(it, style = TextStyle(fontSize = 20.sp))
+                    Spacer(GlanceModifier.width(6.dp))
+                }
+                Column(modifier = GlanceModifier.defaultWeight()) {
+                    Text(status?.str("tekst") ?: "",
+                        style = TextStyle(color = tekst, fontSize = 16.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                    Text(melding ?: listOfNotNull(data.str("tittel"), status?.str("undertekst")).joinToString(" · "),
+                        style = TextStyle(color = if (melding != null) tekst else svak, fontSize = 11.sp), maxLines = 1)
+                }
+                OppfriskKnapp(p, svak)
             }
-            Column(modifier = GlanceModifier.defaultWeight()) {
-                Text(status?.str("tekst") ?: "",
-                    style = TextStyle(color = tekst, fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                    maxLines = 1)
-                status?.str("undertekst")?.let {
-                    Text(it, style = TextStyle(color = svak, fontSize = 13.sp), maxLines = 1)
+        } else {
+            // Tittel (skiller flere widgets av samme type) + ↻
+            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(data.optString("tittel"), modifier = aapne.defaultWeight(),
+                    style = TextStyle(color = svak, fontSize = 11.sp), maxLines = 1)
+                OppfriskKnapp(p, svak)
+            }
+
+            // Status
+            Row(modifier = aapne.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                status?.str("ikon")?.let {
+                    Text(it, style = TextStyle(fontSize = 26.sp))
+                    Spacer(GlanceModifier.width(8.dp))
+                }
+                Column(modifier = GlanceModifier.defaultWeight()) {
+                    Text(status?.str("tekst") ?: "",
+                        style = TextStyle(color = tekst, fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                        maxLines = 1)
+                    status?.str("undertekst")?.let {
+                        Text(it, style = TextStyle(color = svak, fontSize = 13.sp), maxLines = 1)
+                    }
                 }
             }
-        }
 
-        // Linjer og melding
-        val linjer = data.optJSONArray("linjer")
-        if (linjer != null) for (i in 0 until minOf(4, linjer.length())) {
-            linjer.optJSONObject(i)?.str("tekst")?.let {
-                Text(it, style = TextStyle(color = svak, fontSize = 12.sp), maxLines = 1)
+            // Linjer og melding
+            if (linjer != null) for (i in 0 until minOf(4, linjer.length())) {
+                linjer.optJSONObject(i)?.str("tekst")?.let {
+                    Text(it, style = TextStyle(color = svak, fontSize = 12.sp), maxLines = 1)
+                }
             }
-        }
-        val melding = feil ?: p[N.melding]
-        if (melding != null) {
-            Text(melding, style = TextStyle(color = tekst, fontSize = 12.sp), maxLines = 2)
+            if (melding != null) {
+                Text(melding, style = TextStyle(color = tekst, fontSize = 12.sp), maxLines = 2)
+            }
         }
 
         Spacer(GlanceModifier.defaultWeight())
@@ -159,6 +178,16 @@ private fun KnappInnhold(p: Preferences, oppsett: Intent) {
         val hoved = knapper.firstOrNull { it.optBoolean("hoved") }
         val andre = knapper.filter { it !== hoved }
         val opptatt = venter(p)
+        if (kompakt) {
+            // Alle knapper på én rad, hoved først
+            Row(modifier = GlanceModifier.fillMaxWidth()) {
+                listOfNotNull(hoved).plus(andre).forEachIndexed { i, k ->
+                    if (i > 0) Spacer(GlanceModifier.width(6.dp))
+                    Knapp(k, opptatt, stor = k === hoved, modifier = GlanceModifier.defaultWeight(), hoyde = 40.dp)
+                }
+            }
+            return@Column
+        }
         if (hoved != null) {
             Knapp(hoved, opptatt, stor = true, modifier = GlanceModifier.fillMaxWidth())
             if (andre.isNotEmpty()) Spacer(GlanceModifier.height(6.dp))
@@ -202,12 +231,13 @@ private fun stable(andre: List<JSONObject>, harHoved: Boolean, linjer: Int, harM
 }
 
 @Composable
-private fun Knapp(k: JSONObject, opptatt: String?, stor: Boolean, modifier: GlanceModifier) {
+private fun Knapp(k: JSONObject, opptatt: String?, stor: Boolean, modifier: GlanceModifier,
+                  hoyde: androidx.compose.ui.unit.Dp? = null) {
     val id = k.optString("id")
     val denne = opptatt == id
     val etikett = if (denne) "Registrerer …"
         else listOfNotNull(k.str("ikon"), k.optString("tittel")).joinToString(" ")
-    var m = modifier.height(if (stor) 56.dp else 44.dp).cornerRadius(12.dp)
+    var m = modifier.height(hoyde ?: if (stor) 56.dp else 44.dp).cornerRadius(12.dp)
         .background(if (stor) hovedFarge else knappFarge)
     if (opptatt == null) m = m.clickable(actionRunCallback<TrykkKnapp>(actionParametersOf(knappKey to id)))
     Box(modifier = m, contentAlignment = Alignment.Center) {
