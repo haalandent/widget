@@ -116,7 +116,8 @@ object Oppdatering {
             }
         }
         val forste = tider.minOrNull() ?: return
-        val forsinkelse = (forste - naa).coerceAtLeast(60_000L)
+        // Kort gyldig_til (f.eks. «Bekreft innen 10 s») skal respekteres: 1 s etter utløp, minst 3 s frem
+        val forsinkelse = (forste - naa + 1_000L).coerceAtLeast(3_000L)
         WorkManager.getInstance(c).enqueueUniqueWork(
             "gyldig_til", ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<Henter>()
