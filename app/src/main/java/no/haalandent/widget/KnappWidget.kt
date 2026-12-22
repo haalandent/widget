@@ -11,12 +11,14 @@ import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
@@ -66,6 +68,7 @@ private const val VENTER_MAKS_MS = 30_000L
 /** Form=knapper: status, inntil 4 linjer og 1–3 knapper som sender /handling uten å åpne noe. */
 class KnappWidget : GlanceAppWidget() {
     override val stateDefinition = TrygtLager
+    override val sizeMode = SizeMode.Exact
 
     override fun onCompositionError(context: Context, glanceId: GlanceId, appWidgetId: Int, throwable: Throwable) {
         visWidgetFeil(context, appWidgetId, "Knapper", throwable)
@@ -161,14 +164,41 @@ private fun KnappInnhold(p: Preferences, oppsett: Intent) {
             if (andre.isNotEmpty()) Spacer(GlanceModifier.height(6.dp))
         }
         if (andre.isNotEmpty()) {
-            Row(modifier = GlanceModifier.fillMaxWidth()) {
+            if (stable(andre, hoved != null, linjer?.length() ?: 0, melding != null)) {
+                // Smal widget med god høyde: én knapp per linje, så teksten får plass
                 andre.forEachIndexed { i, k ->
-                    if (i > 0) Spacer(GlanceModifier.width(6.dp))
-                    Knapp(k, opptatt, stor = hoved == null, modifier = GlanceModifier.defaultWeight())
+                    if (i > 0) Spacer(GlanceModifier.height(6.dp))
+                    Knapp(k, opptatt, stor = hoved == null, modifier = GlanceModifier.fillMaxWidth())
+                }
+            } else {
+                Row(modifier = GlanceModifier.fillMaxWidth()) {
+                    andre.forEachIndexed { i, k ->
+                        if (i > 0) Spacer(GlanceModifier.width(6.dp))
+                        Knapp(k, opptatt, stor = hoved == null, modifier = GlanceModifier.defaultWeight())
+                    }
                 }
             }
         }
     }
+}
+
+/**
+ * Stable knappene over hverandre når teksten ikke får plass side om side, og det er høyde nok.
+ * Grovt anslag: ~8,5 dp per tegn (14–17 sp), knapper 56/44 dp høye, 6 dp mellomrom.
+ */
+@Composable
+private fun stable(andre: List<JSONObject>, harHoved: Boolean, linjer: Int, harMelding: Boolean): Boolean {
+    if (andre.size < 2) return false
+    val str = LocalSize.current
+    val bredde = str.width.value - 20f
+    val perKnapp = (bredde - 6f * (andre.size - 1)) / andre.size
+    val plass = ((perKnapp - 16f) / 8.5f).toInt()
+    val forLang = andre.any { k -> listOfNotNull(k.str("ikon"), k.optString("tittel")).joinToString(" ").length > plass }
+    if (!forLang) return false
+    val knappHoyde = if (harHoved) 44f else 56f
+    val trengs = 22f + 52f + 16f * minOf(4, linjer) + (if (harMelding) 32f else 0f) +
+        (if (harHoved) 62f else 0f) + andre.size * (knappHoyde + 6f)
+    return trengs <= str.height.value - 20f
 }
 
 @Composable
