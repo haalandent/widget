@@ -6,6 +6,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -44,6 +46,10 @@ class AlarmActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) { Skjerm() }
         }
+    }
+
+    private fun apne(url: String) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
     }
 
     private fun send(action: String) =
@@ -64,11 +70,20 @@ class AlarmActivity : ComponentActivity() {
         ) {
             Text("⏰", fontSize = 56.sp)
             Spacer(Modifier.height(16.dp))
-            Text(vis?.tittel ?: "Alarm", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center)
-            if (!vis?.tekst.isNullOrBlank()) {
-                Spacer(Modifier.height(8.dp))
-                Text(vis!!.tekst, color = Color(0xFFB8C0CC), fontSize = 18.sp, textAlign = TextAlign.Center)
+            val url = vis?.url
+            Column(horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = if (url != null) Modifier.clickable { apne(url) } else Modifier) {
+                Text(vis?.tittel ?: "Alarm", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center)
+                if (!vis?.tekst.isNullOrBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(vis!!.tekst, color = Color(0xFFB8C0CC), fontSize = 18.sp, textAlign = TextAlign.Center)
+                }
+                if (url != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Åpne ↗", color = Color(0xFF7FB8FF), fontSize = 16.sp,
+                        textDecoration = TextDecoration.Underline)
+                }
             }
             vis?.status?.let {
                 Spacer(Modifier.height(12.dp))
@@ -87,14 +102,16 @@ class AlarmActivity : ComponentActivity() {
                 }
                 Spacer(Modifier.height(14.dp))
             }
-            OutlinedButton(onClick = { send(AlarmTjeneste.UTSETT) }, enabled = aktiv, shape = form,
-                modifier = Modifier.fillMaxWidth().height(60.dp)) {
-                Text("Utsett 10 min", fontSize = 20.sp, color = Color.White)
+            vis?.utsettMin?.let { min ->
+                OutlinedButton(onClick = { send(AlarmTjeneste.UTSETT) }, enabled = aktiv, shape = form,
+                    modifier = Modifier.fillMaxWidth().height(60.dp)) {
+                    Text("Utsett $min min", fontSize = 20.sp, color = Color.White)
+                }
+                Spacer(Modifier.height(14.dp))
             }
-            Spacer(Modifier.height(14.dp))
             OutlinedButton(onClick = { send(AlarmTjeneste.STOPP) }, enabled = aktiv, shape = form,
                 modifier = Modifier.fillMaxWidth().height(60.dp)) {
-                Text("Stopp", fontSize = 20.sp, color = Color.White)
+                Text(vis?.stoppTekst ?: "Stopp", fontSize = 20.sp, color = Color.White, textAlign = TextAlign.Center)
             }
         }
     }

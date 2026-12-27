@@ -52,7 +52,8 @@ class OppstartMottaker : BroadcastReceiver() {
 /**
  * Ringer som klokke-appen: alarmlyd (USAGE_ALARM) i loop + vibrering, fullskjerm på låst skjerm.
  * Sjekker /alarmer rett før (5 s) og hvert 30. s; gitt et annet sted -> stopper med «Registrert».
- * Ubesvart i 2 min -> utsetter 10 min (til stopp_kl).
+ * Ubesvart i 2 min -> utsetter `utsett_min` (standard 10) til stopp_kl.
+ * `utsett_min: null` -> ingen utsetting: ringer til den er kvittert (her eller et annet sted) eller stopp_kl.
  */
 class AlarmTjeneste : Service() {
     companion object {
@@ -66,7 +67,7 @@ class AlarmTjeneste : Service() {
         private const val VARSEL = 4711        // stille, mens status sjekkes
         private const val VARSEL_ALARM = 4712  // nytt varsel med fullskjerm (utløses bare ved første visning)
         private const val RINGETID_MS = 2 * 60_000L
-        private const val UTSETT_MS = 10 * 60_000L
+        private const val MAKS_RING_MS = 12 * 60 * 60_000L  // vekelås-tak når den ringer uten utsetting
         private const val SJEKK_MS = 30_000L
     }
 
@@ -111,7 +112,8 @@ class AlarmTjeneste : Service() {
         ServiceCompat.startForeground(this, VARSEL, stilleVarsel(),
             if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
         vekk = getSystemService(PowerManager::class.java)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "haalandent:alarm").apply { acquire(RINGETID_MS + 60_000L) }
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "haalandent:alarm").apply { setReferenceCounted(false); acquire(RINGETID_MS + 60_000L) }
+        // (forlenges i ringLokke når alarmen ikke har utsetting)
 
         jobb = scope.launch {
             var status: String? = null
@@ -125,24 +127,42 @@ class AlarmTjeneste : Service() {
             val a = alarm
             val vTittel = a?.tittel ?: tittel
             val vTekst = a?.tekst ?: tekst
+            val test = n == AlarmPlanlegger.TEST
             AlarmTilstand.visning.value = AlarmTilstand.Visning(n, vTittel, vTekst, status,
-                knapp = if (n == AlarmPlanlegger.TEST || a?.handling == null) null else a?.knapp ?: "Gitt")
+                knapp = if (test || a?.handling == null) null else a?.knapp ?: "Gitt",
+                utsettMin = if (test || a == null) 10 else a.utsettMin,
+                stoppTekst = a?.stoppTekst ?: "Stopp",
+                url = a?.url)
             ServiceCompat.startForeground(this@AlarmTjeneste, VARSEL_ALARM, varsel(vTittel, vTekst, status),
                 if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
             getSystemService(NotificationManager::class.java).cancel(VARSEL)
             ring()
-            val slutt = System.currentTimeMillis() + RINGETID_MS
-            while (System.currentTimeMillis() < slutt) {
-                delay(SJEKK_MS)
-                if (n != AlarmPlanlegger.TEST && sjekk(10_000) == Sjekk.Ferdig) {
-                    stille()
-                    AlarmTilstand.visning.value = AlarmTilstand.visning.value?.copy(status = "Registrert", ferdig = true)
-                    delay(3_000)
-                    avslutt()
-                    return@launch
-                }
+            ringLokke(n)
+        }
+    }
+
+    /** Ringer i 2 min (eller til stopp_kl uten utsetting), sjekker status hvert 30. s. */
+    private suspend fun ringLokke(n: String) {
+        val utsettMin = AlarmTilstand.visning.value?.utsettMin
+        val slutt = if (utsettMin != null || n == AlarmPlanlegger.TEST) System.currentTimeMillis() + RINGETID_MS
+            else alarm?.stoppKl ?: (System.currentTimeMillis() + RINGETID_MS)
+        if (utsettMin == null) runCatching {
+            vekk?.acquire((slutt - System.currentTimeMillis() + 60_000L).coerceIn(60_000L, MAKS_RING_MS))
+        }
+        while (System.currentTimeMillis() < slutt) {
+            delay(minOf(SJEKK_MS, (slutt - System.currentTimeMillis()).coerceAtLeast(1_000L)))
+            if (n != AlarmPlanlegger.TEST && sjekk(10_000) == Sjekk.Ferdig) {
+                stille()
+                AlarmTilstand.visning.value = AlarmTilstand.visning.value?.copy(status = "Registrert", ferdig = true)
+                delay(3_000)
+                avslutt()
+                return
             }
-            utsett(automatisk = true)
+        }
+        if (utsettMin != null) utsett(automatisk = true)
+        else {
+            AlarmTilstand.visning.value = AlarmTilstand.visning.value?.copy(status = "Sluttet å ringe", ferdig = true)
+            avslutt()
         }
     }
 
@@ -176,9 +196,19 @@ class AlarmTjeneste : Service() {
                 if (m == null || handling == null) throw IllegalStateException("Mangler handling")
                 Api.handling(this@AlarmTjeneste, m, handling).optString("melding").ifBlank { "Registrert" }
             } catch (e: Exception) {
-                // Ikke registrert: ring igjen om 10 min, så den ikke blir glemt
+                val min = AlarmTilstand.visning.value?.utsettMin
+                val feil = "Feil: ${e.message ?: "ukjent"}"
+                if (min == null) {
+                    // Ingen utsetting: ring videre, så den kan prøves igjen
+                    AlarmTilstand.visning.value = AlarmTilstand.visning.value?.copy(
+                        arbeider = false, status = "$feil – prøv igjen")
+                    ring()
+                    ringLokke(n)
+                    return@launch
+                }
+                // Ikke registrert: ring igjen senere, så den ikke blir glemt
                 AlarmTilstand.visning.value = AlarmTilstand.visning.value?.copy(
-                    arbeider = false, status = "Feil: ${e.message ?: "ukjent"} – ringer igjen om 10 min")
+                    arbeider = false, status = "$feil – ringer igjen om $min min")
                 delay(4_000)
                 utsett(automatisk = true)
                 return@launch
@@ -192,13 +222,15 @@ class AlarmTjeneste : Service() {
 
     private fun utsett(automatisk: Boolean = false) {
         val n = nokkel ?: return
+        val min = AlarmTilstand.visning.value?.utsettMin ?: return  // alarmen har ikke utsetting
         jobb?.cancel()
+        stille()
         if (n != AlarmPlanlegger.TEST) {
-            val til = System.currentTimeMillis() + UTSETT_MS
+            val til = System.currentTimeMillis() + min * 60_000L
             AlarmPlanlegger.utsett(this, n, til)
         }
         AlarmTilstand.visning.value = AlarmTilstand.visning.value?.copy(
-            status = if (automatisk) "Ubesvart – ringer igjen om 10 min" else "Utsatt 10 min", ferdig = true)
+            status = if (automatisk) "Ubesvart – ringer igjen om $min min" else "Utsatt $min min", ferdig = true)
         avslutt()
     }
 
@@ -272,7 +304,7 @@ class AlarmTjeneste : Service() {
         }
         if (nm.getNotificationChannel(KANAL) != null) return
         nm.createNotificationChannel(NotificationChannel(KANAL, "Alarmer", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Medisinalarm som ringer til den er besvart"
+            description = "Alarmer som ringer til de er besvart"
             setSound(null, null) // lyden spilles av tjenesten (alarmstrøm)
             enableVibration(false)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -288,10 +320,16 @@ class AlarmTjeneste : Service() {
         .setPriority(NotificationCompat.PRIORITY_MIN).setOngoing(true).build()
 
     private fun varsel(tittel: String, tekst: String, status: String?): Notification {
+        val vis = AlarmTilstand.visning.value
         val fullskjerm = PendingIntent.getActivity(this, 1, Intent(this, AlarmActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        return NotificationCompat.Builder(this, KANAL)
+        // Med url: trykk på varselteksten åpner den (f.eks. for å skrive kommentar); ellers alarmskjermen
+        val trykk = vis?.url?.let {
+            PendingIntent.getActivity(this, 2, Intent(Intent.ACTION_VIEW, Uri.parse(it))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        } ?: fullskjerm
+        val b = NotificationCompat.Builder(this, KANAL)
             .setSmallIcon(R.drawable.ic_app)
             .setContentTitle(tittel)
             .setContentText(listOfNotNull(tekst.ifBlank { null }, status).joinToString(" · "))
@@ -301,10 +339,10 @@ class AlarmTjeneste : Service() {
             .setOngoing(true)
             .setAutoCancel(false)
             .setFullScreenIntent(fullskjerm, true)
-            .setContentIntent(fullskjerm)
-            .addAction(0, "Gitt", handling(GITT, 10))
-            .addAction(0, "Utsett 10 min", handling(UTSETT, 11))
-            .addAction(0, "Stopp", handling(STOPP, 12))
-            .build()
+            .setContentIntent(trykk)
+        vis?.knapp?.let { b.addAction(0, it, handling(GITT, 10)) }
+        vis?.utsettMin?.let { b.addAction(0, "Utsett $it min", handling(UTSETT, 11)) }
+        b.addAction(0, vis?.stoppTekst ?: "Stopp", handling(STOPP, 12))
+        return b.build()
     }
 }

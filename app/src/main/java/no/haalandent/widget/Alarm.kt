@@ -22,6 +22,9 @@ data class Alarm(
     val venter: Boolean, val ring: Boolean, val grunn: String?, val tittel: String, val tekst: String,
     val handling: String?,
     val knapp: String? = null,   // tittel på handlingsknappen (standard «Gitt»)
+    val utsettMin: Int? = 10,    // null = ingen Utsett, ringer til kvittert eller stopp_kl
+    val stoppTekst: String? = null,
+    val url: String? = null,     // trykk på varsel/alarmskjerm åpner denne (bare https)
 ) {
     val nokkel get() = "$modulId|$id"
 
@@ -32,6 +35,13 @@ data class Alarm(
                 modulId, o.getString("id"), ms("kl"), ms("ring_kl"), ms("stopp_kl"),
                 o.optString("status") != "gitt", o.optBoolean("ring"), o.str("grunn"),
                 o.optString("tittel", "Alarm"), o.optString("tekst"), o.str("handling"), o.str("knapp"),
+                utsettMin = when {
+                    !o.has("utsett_min") -> 10
+                    o.isNull("utsett_min") -> null
+                    else -> o.getInt("utsett_min").coerceIn(1, 24 * 60)
+                },
+                stoppTekst = o.str("stopp_tekst"),
+                url = o.str("url")?.takeIf { it.startsWith("https://") },
             )
         }.getOrNull()
 
@@ -201,6 +211,9 @@ object AlarmTilstand {
         val nokkel: String, val tittel: String, val tekst: String,
         val status: String? = null, val ferdig: Boolean = false, val arbeider: Boolean = false,
         val knapp: String? = "Gitt",  // null = ingen handlingsknapp (alarmen har ingen `handling`)
+        val utsettMin: Int? = 10,     // null = ingen Utsett-knapp
+        val stoppTekst: String = "Stopp",
+        val url: String? = null,
     )
 
     val visning = MutableStateFlow<Visning?>(null)
