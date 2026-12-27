@@ -140,7 +140,9 @@ object Oppdatering {
                 .filter { !it.heldag }
                 .flatMap { r -> listOfNotNull(r.start?.minusMinutes(60), r.start, r.slutt) }
         }.filter { it.isAfter(naa) }
-        val forste = grenser.minOrNull() ?: return
+        // Midnatt: datoen bak ＋ (og datoskillene) skifter
+        val midnatt = naa.toLocalDate().plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toOffsetDateTime()
+        val forste = (grenser + midnatt).min()
         WorkManager.getInstance(c).enqueueUniqueWork(
             "tegn", ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<Tegner>()

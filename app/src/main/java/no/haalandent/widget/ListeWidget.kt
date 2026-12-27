@@ -17,6 +17,7 @@ import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
+import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
@@ -24,6 +25,7 @@ import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
@@ -73,6 +75,7 @@ private val handlingKey = ActionParameters.Key<String>("handling")
 /** Generisk liste-widget for form=liste (Min dag, Familiens dag, ...). */
 class ListeWidget : GlanceAppWidget() {
     override val stateDefinition = TrygtLager
+    override val sizeMode = SizeMode.Exact  // ＋ skjules når widgeten er smal
 
     override fun onCompositionError(context: Context, glanceId: GlanceId, appWidgetId: Int, throwable: Throwable) {
         visWidgetFeil(context, appWidgetId, "Liste", throwable)
@@ -123,6 +126,14 @@ private fun Innhold(c: Context, p: Preferences, oppsett: Intent) {
                 style = TextStyle(color = tekstFarge, fontWeight = FontWeight.Bold, fontSize = 15.sp),
                 maxLines = 1,
             )
+            // ＋ (roten har `ny`): åpner modulens skjema for i dag. Skjules før ↻ når det er trangt.
+            val nyUrl = Lager.modul(c, p[N.modul])?.ny?.str("url")
+            if (nyUrl != null && LocalSize.current.width >= 150.dp) {
+                val idag = LocalDate.now(ZoneId.systemDefault())
+                Text("＋", modifier = GlanceModifier.padding(start = 8.dp)
+                    .clickable(visUrl(nyUrl.replace("{dato}", idag.toString()))),
+                    style = TextStyle(color = tekstFarge, fontSize = 18.sp))
+            }
             OppfriskKnapp(p, svak)
         }
         Spacer(GlanceModifier.height(6.dp))
