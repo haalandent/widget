@@ -81,6 +81,7 @@ fun formFor(c: Context, appWidgetId: Int): String =
     when (AppWidgetManager.getInstance(c).getAppWidgetInfo(appWidgetId)?.provider?.className) {
         MaanedWidgetMottaker::class.java.name -> "maned"
         KnappWidgetMottaker::class.java.name -> "knapper"
+        StreakWidgetMottaker::class.java.name -> "streak"
         else -> "liste"
     }
 
@@ -88,6 +89,7 @@ fun widgetFor(c: Context, id: GlanceId): GlanceAppWidget =
     when (formFor(c, GlanceAppWidgetManager(c).getAppWidgetId(id))) {
         "maned" -> MaanedWidget()
         "knapper" -> KnappWidget()
+        "streak" -> StreakWidget()
         else -> ListeWidget()
     }
 

@@ -7,4 +7,6 @@
     <string name="widget_maned_beskrivelse">Måned med prikker per dag; trykk på en dag for listen</string>
     <string name="widget_knapper">Knapper (f.eks. søvn)</string>
     <string name="widget_knapper_beskrivelse">Status og store knapper for rask registrering</string>
+    <string name="widget_streak">Streak (utfordringer)</string>
+    <string name="widget_streak_beskrivelse">Streak, siste sju dager og dagens gjøremål</string>
 </resources>

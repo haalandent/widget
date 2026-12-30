@@ -143,10 +143,12 @@ object Demo {
         .put(JSONObject().put("id", "familie").put("tittel", "Familiens dag").put("form", "liste").put("param", JSONArray()))
         .put(JSONObject().put("id", "maned").put("tittel", "Månedskalender").put("form", "maned").put("param", JSONArray()))
         .put(JSONObject().put("id", "sovn").put("tittel", "Søvn").put("form", "knapper").put("param", JSONArray()))
+        .put(JSONObject().put("id", "streak").put("tittel", "Tannpuss-streak").put("form", "streak").put("param", JSONArray()))
 
     fun hent(c: Context, type: String): JSONObject {
         if (type == "maned") return maned()
         if (type == "sovn") return DemoSovn.hent(c)
+        if (type == "streak") return DemoStreak.hent(c)
         val sone = ZoneId.systemDefault()
         val i_dag = LocalDate.now(sone)
         val fmt = DateTimeFormatter.ISO_OFFSET_DATE_TIME
@@ -228,6 +230,7 @@ object Demo {
 
     fun handling(c: Context, id: String): JSONObject {
         if (id.startsWith("sovn|")) return DemoSovn.handling(c, id)
+        if (id.startsWith("streak|")) return DemoStreak.handling(c, id)
         if (id.startsWith("demoalarm|")) return DemoAlarm.handling(c, id)
         val s = Lager.demoFerdig(c).toMutableSet()
         val ny = s.add(id)
@@ -354,5 +357,89 @@ object DemoAlarm {
         val ny = s.add(id)
         pr.edit().putStringSet("gitt", s).apply()
         return JSONObject().put("melding", if (ny) "Registrert som gitt" else "Allerede registrert").put("oppdater", true)
+    }
+}
+
+/** Demo for form streak: tre gjøremål i dag (ett glemt fra morgenen), «Angre» i 2 min, feiring når alt er gjort. */
+object DemoStreak {
+    private fun p(c: Context) = c.getSharedPreferences("demo_streak", Context.MODE_PRIVATE)
+    private val iso = DateTimeFormatter.ISO_OFFSET_DATE_TIME
+    private val gjoremal = listOf(
+        Triple("morgen_trad", "Tanntråd morgen", "🧵"),
+        Triple("kveld_puss", "Tannpuss", "🪥"),
+        Triple("kveld_trad", "Tanntråd", "🧵"),
+    )
+    private val dagBokstav = listOf("M", "T", "O", "T", "F", "L", "S")
+
+    private fun gjort(c: Context): MutableList<String> {
+        val pr = p(c)
+        val i_dag = LocalDate.now().toString()
+        if (pr.getString("dato", null) != i_dag) pr.edit().putString("dato", i_dag).putString("gjort", "").apply()
+        return pr.getString("gjort", "")!!.split(",").filter { it.isNotBlank() }.toMutableList()
+    }
+
+    fun hent(c: Context): JSONObject {
+        val g = gjort(c)
+        val naa = System.currentTimeMillis()
+        val angreTil = p(c).getLong("angre_til", 0L)
+        val alt = gjoremal.all { it.first in g }
+        val antall = if (alt) 8 else 7
+        val merke = "⚡"
+        val i_dag = LocalDate.now()
+        val historikk = listOf("holdt", "holdt", "unntak", "holdt", "holdt", "holdt")
+        val uke = JSONArray()
+        for (i in 6 downTo 0) {
+            val d = i_dag.minusDays(i.toLong())
+            val status = if (i == 0) (if (alt) "holdt" else if (g.isNotEmpty()) "delvis" else "venter") else historikk[6 - i]
+            uke.put(JSONObject().put("dag", dagBokstav[d.dayOfWeek.value - 1]).put("status", status))
+        }
+        val morgenMangler = "morgen_trad" !in g
+        val varsel = if (morgenMangler) JSONObject().put("tekst", "Morgen mangler: Tanntråd")
+            .put("handling", JSONObject().put("id", "streak|morgen_trad").put("tittel", "Tanntråd morgen"))
+            else JSONObject.NULL
+        val gj = JSONArray()
+        for ((id, tittel, ikon) in gjoremal.drop(1)) {
+            gj.put(JSONObject().put("id", "streak|$id").put("tittel", tittel).put("ikon", ikon).put("ferdig", id in g))
+        }
+        val knapper = JSONArray()
+        if (naa < angreTil) knapper.put(JSONObject().put("id", "streak|angre").put("tittel", "Angre").put("ikon", "↩️").put("hoved", false))
+        val megPoeng = 26 + g.size
+        val duell = listOf(
+            JSONObject().put("navn", "Demo-Kari").put("poeng", 28).put("meg", false).put("i_dag", "4/4"),
+            JSONObject().put("navn", "Deg").put("poeng", megPoeng).put("meg", true).put("i_dag", "${g.size + 1}/4"),
+        ).sortedByDescending { it.getInt("poeng") }
+        val gyldig = if (naa < angreTil) ZonedDateTime.now().plusSeconds((angreTil - naa) / 1000 + 1) else ZonedDateTime.now().plusHours(1)
+        return JSONObject()
+            .put("tittel", "Tannpuss (demo)").put("url", JSONObject.NULL)
+            .put("oppdatert", ZonedDateTime.now().format(iso)).put("gyldig_til", gyldig.format(iso))
+            .put("tema", JSONObject().put("fra", "#0A6F7C").put("til", "#2350C4").put("aksent", "#FFD45C")
+                .put("aksent_tekst", "#3A2A00").put("motiv", JSONObject.NULL))
+            .put("ikon", "🪥")
+            .put("streak", JSONObject().put("antall", antall).put("tekst", "dager på rad").put("merke", merke)
+                .put("neste", "${14 - antall} dager til 🚀"))
+            .put("uke", uke)
+            .put("varsel", varsel)
+            .put("gjoremal", if (alt) JSONArray() else gj)
+            .put("knapper", knapper)
+            .put("duell", JSONArray(duell))
+            .put("ferdig", if (alt) JSONObject().put("tekst", "Alt gjort i dag!") else JSONObject.NULL)
+    }
+
+    fun handling(c: Context, id: String): JSONObject {
+        val g = gjort(c)
+        val pr = p(c)
+        val valg = id.removePrefix("streak|")
+        if (valg == "angre") {
+            val sist = pr.getString("sist", null)
+            if (sist != null) g.remove(sist)
+            pr.edit().putString("gjort", g.joinToString(",")).putLong("angre_til", 0L).remove("sist").apply()
+            return JSONObject().put("melding", "Angret").put("oppdater", true)
+        }
+        if (valg in g) return JSONObject().put("melding", "Allerede registrert").put("oppdater", true)
+        g.add(valg)
+        pr.edit().putString("gjort", g.joinToString(",")).putString("sist", valg)
+            .putLong("angre_til", System.currentTimeMillis() + 120_000L).apply()
+        val alt = gjoremal.all { it.first in g }
+        return JSONObject().put("melding", if (alt) "🎉 8 dager på rad!" else "Registrert").put("oppdater", true)
     }
 }

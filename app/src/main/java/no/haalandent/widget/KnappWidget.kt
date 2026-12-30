@@ -62,7 +62,7 @@ private val hovedFarge = Color(0xFF2C3A52)
 private val tekst = ColorProvider(Color(0xFFD8DCE2))
 private val svak = ColorProvider(Color(0xFF8A929C))
 
-private val knappKey = ActionParameters.Key<String>("knapp")
+internal val knappKey = ActionParameters.Key<String>("knapp")
 private const val VENTER_MAKS_MS = 30_000L
 
 /** Form=knapper: status, inntil 4 linjer og 1–3 knapper som sender /handling uten å åpne noe. */
@@ -84,7 +84,7 @@ class KnappWidget : GlanceAppWidget() {
 }
 
 /** Knapp-id som venter på svar, eller null (eldre enn 30 s regnes som avbrutt). */
-private fun venter(p: Preferences): String? {
+internal fun venter(p: Preferences): String? {
     val v = p[N.venter] ?: return null
     val id = v.substringBeforeLast("|")
     val t = v.substringAfterLast("|").toLongOrNull() ?: return null
@@ -120,6 +120,17 @@ private fun KnappInnhold(p: Preferences, oppsett: Intent) {
         // Lav widget: tittel og undertekst i én liten linje under status, ingen linjer, lave knapper på én rad
         val kompakt = LocalSize.current.height < 150.dp
 
+        // Knapper: hoved stor og alene, de andre på én rad eller stablet
+        val alle = data.optJSONArray("knapper")
+        val knapper = if (alle == null) emptyList()
+            else (0 until minOf(3, alle.length())).mapNotNull { alle.optJSONObject(it) }
+        val hoved = knapper.firstOrNull { it.optBoolean("hoved") }
+        val andre = knapper.filter { it !== hoved }
+        val stabel = if (kompakt) null else stable(andre, hoved != null, linjer?.length() ?: 0, melding != null,
+            status?.str("undertekst") != null)
+        val visLinjer = stabel?.linjer ?: true
+        val visUnder = stabel?.undertekst ?: true
+
         if (kompakt) {
             Row(modifier = aapne.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 status?.str("ikon")?.let {
@@ -145,38 +156,32 @@ private fun KnappInnhold(p: Preferences, oppsett: Intent) {
             // Status
             Row(modifier = aapne.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 status?.str("ikon")?.let {
-                    Text(it, style = TextStyle(fontSize = 26.sp))
+                    Text(it, style = TextStyle(fontSize = if (visUnder) 26.sp else 20.sp))
                     Spacer(GlanceModifier.width(8.dp))
                 }
                 Column(modifier = GlanceModifier.defaultWeight()) {
                     Text(status?.str("tekst") ?: "",
                         style = TextStyle(color = tekst, fontSize = 18.sp, fontWeight = FontWeight.Bold),
                         maxLines = 1)
-                    status?.str("undertekst")?.let {
+                    if (visUnder) status?.str("undertekst")?.let {
                         Text(it, style = TextStyle(color = svak, fontSize = 13.sp), maxLines = 1)
                     }
                 }
             }
 
             // Linjer og melding
-            if (linjer != null) for (i in 0 until minOf(4, linjer.length())) {
+            if (linjer != null && visLinjer) for (i in 0 until minOf(4, linjer.length())) {
                 linjer.optJSONObject(i)?.str("tekst")?.let {
                     Text(it, style = TextStyle(color = svak, fontSize = 12.sp), maxLines = 1)
                 }
             }
             if (melding != null) {
-                Text(melding, style = TextStyle(color = tekst, fontSize = 12.sp), maxLines = 2)
+                Text(melding, style = TextStyle(color = tekst, fontSize = 12.sp), maxLines = if (stabel?.tett == true) 1 else 2)
             }
         }
 
         Spacer(GlanceModifier.defaultWeight())
 
-        // Knapper: hoved stor og alene, de andre på én rad
-        val alle = data.optJSONArray("knapper")
-        val knapper = if (alle == null) emptyList()
-            else (0 until minOf(3, alle.length())).mapNotNull { alle.optJSONObject(it) }
-        val hoved = knapper.firstOrNull { it.optBoolean("hoved") }
-        val andre = knapper.filter { it !== hoved }
         val opptatt = venter(p)
         if (kompakt) {
             // Alle knapper på én rad, hoved først
@@ -193,11 +198,11 @@ private fun KnappInnhold(p: Preferences, oppsett: Intent) {
             if (andre.isNotEmpty()) Spacer(GlanceModifier.height(6.dp))
         }
         if (andre.isNotEmpty()) {
-            if (stable(andre, hoved != null, linjer?.length() ?: 0, melding != null)) {
-                // Smal widget med god høyde: én knapp per linje, så teksten får plass
+            if (stabel != null) {
+                // Smal widget: én knapp per linje, så teksten får plass
                 andre.forEachIndexed { i, k ->
-                    if (i > 0) Spacer(GlanceModifier.height(6.dp))
-                    Knapp(k, opptatt, stor = hoved == null, modifier = GlanceModifier.fillMaxWidth())
+                    if (i > 0) Spacer(GlanceModifier.height(stabel.mellom.dp))
+                    Knapp(k, opptatt, stor = hoved == null, modifier = GlanceModifier.fillMaxWidth(), hoyde = stabel.hoyde.dp)
                 }
             } else {
                 Row(modifier = GlanceModifier.fillMaxWidth()) {
@@ -211,23 +216,37 @@ private fun KnappInnhold(p: Preferences, oppsett: Intent) {
     }
 }
 
+/** Stablede knapper: høyde/mellomrom, og om linjer og undertekst får plass. */
+private data class Stabel(val hoyde: Float, val mellom: Float, val linjer: Boolean, val undertekst: Boolean,
+                          val tett: Boolean)
+
 /**
- * Stable knappene over hverandre når teksten ikke får plass side om side, og det er høyde nok.
- * Grovt anslag: ~8,5 dp per tegn (14–17 sp), knapper 56/44 dp høye, 6 dp mellomrom.
+ * Stable knappene over hverandre når teksten ikke får plass side om side. Prøver først med linjer og
+ * undertekst (44 dp knapper), så uten linjer, så tett (40 dp, uten undertekst, mindre ikon). Får de
+ * ikke plass selv da, blir de liggende på én rad. 2×2 er ca. 176×204 dp.
+ * Anslag: ~8,5 dp per tegn; tittel 16, status 42 (28 uten undertekst), linje 15, melding 30/15 dp.
  */
 @Composable
-private fun stable(andre: List<JSONObject>, harHoved: Boolean, linjer: Int, harMelding: Boolean): Boolean {
-    if (andre.size < 2) return false
+private fun stable(andre: List<JSONObject>, harHoved: Boolean, linjer: Int, harMelding: Boolean,
+                   harUnder: Boolean): Stabel? {
+    if (andre.size < 2) return null
     val str = LocalSize.current
     val bredde = str.width.value - 20f
     val perKnapp = (bredde - 6f * (andre.size - 1)) / andre.size
     val plass = ((perKnapp - 16f) / 8.5f).toInt()
     val forLang = andre.any { k -> listOfNotNull(k.str("ikon"), k.optString("tittel")).joinToString(" ").length > plass }
-    if (!forLang) return false
-    val knappHoyde = if (harHoved) 44f else 56f
-    val trengs = 22f + 52f + 16f * minOf(4, linjer) + (if (harMelding) 32f else 0f) +
-        (if (harHoved) 62f else 0f) + andre.size * (knappHoyde + 6f)
-    return trengs <= str.height.value - 20f
+    if (!forLang) return null
+    val tilgjengelig = str.height.value - 20f
+    val hoved = if (harHoved) 62f else 0f
+    fun trengs(status: Float, l: Int, mld: Float, h: Float, g: Float) =
+        16f + status + 15f * minOf(4, l) + (if (harMelding) mld else 0f) + hoved + andre.size * (h + g) - g
+    val statusFull = if (harUnder) 42f else 34f
+    return when {
+        trengs(statusFull, linjer, 30f, 44f, 6f) <= tilgjengelig -> Stabel(44f, 6f, true, true, false)
+        trengs(statusFull, 0, 30f, 44f, 6f) <= tilgjengelig -> Stabel(44f, 6f, false, true, false)
+        trengs(28f, 0, 15f, 40f, 4f) <= tilgjengelig -> Stabel(40f, 4f, false, false, true)
+        else -> null
+    }
 }
 
 @Composable
@@ -259,7 +278,7 @@ class TrykkKnapp : ActionCallback {
             it[N.venter] = "$knapp|${System.currentTimeMillis()}"
             it.remove(N.melding)
         }
-        KnappWidget().update(context, glanceId)
+        widgetFor(context, glanceId).update(context, glanceId)
         val melding = try {
             Api.handling(context, modul, knapp).optString("melding").takeIf { it.isNotBlank() }
         } catch (e: Exception) {
@@ -267,7 +286,7 @@ class TrykkKnapp : ActionCallback {
                 it.remove(N.venter)
                 it[N.feil] = e.message ?: "Feil"
             }
-            KnappWidget().update(context, glanceId)
+            widgetFor(context, glanceId).update(context, glanceId)
             return
         }
         endre(context, glanceId) {

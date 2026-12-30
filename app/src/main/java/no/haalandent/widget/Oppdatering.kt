@@ -92,7 +92,7 @@ object Oppdatering {
     suspend fun hentAlle(c: Context) {
         val m = GlanceAppWidgetManager(c)
         val ider = m.getGlanceIds(ListeWidget::class.java) + m.getGlanceIds(MaanedWidget::class.java) +
-            m.getGlanceIds(KnappWidget::class.java)
+            m.getGlanceIds(KnappWidget::class.java) + m.getGlanceIds(StreakWidget::class.java)
         for (id in ider) hentWidget(c, id)
         planleggGyldigTil(c, ider)
     }
@@ -101,7 +101,8 @@ object Oppdatering {
     suspend fun planlegg(c: Context) {
         val m = GlanceAppWidgetManager(c)
         planleggGyldigTil(c, m.getGlanceIds(ListeWidget::class.java) +
-            m.getGlanceIds(MaanedWidget::class.java) + m.getGlanceIds(KnappWidget::class.java))
+            m.getGlanceIds(MaanedWidget::class.java) + m.getGlanceIds(KnappWidget::class.java) +
+            m.getGlanceIds(StreakWidget::class.java))
     }
 
     /** Neste henting senest ved laveste gyldig_til (minst 1 min fram). */
