@@ -512,7 +512,7 @@ private fun Ferdig(f: JSONObject, streak: JSONObject?, tema: Tema) {
     }
 }
 
-/** Inntil tre rader, egen rad uthevet i aksentfarge. */
+/** Inntil tre rader, egen rad uthevet i aksentfarge. `plass` valgfri (standard rekkefølgen). */
 @Composable
 private fun Duell(duell: List<JSONObject>, tema: Tema) {
     Column(GlanceModifier.fillMaxWidth()) {
@@ -521,7 +521,7 @@ private fun Duell(duell: List<JSONObject>, tema: Tema) {
             val farge = if (meg) tema.aksentP else hvitSvak
             val vekt = if (meg) FontWeight.Bold else FontWeight.Normal
             Row(GlanceModifier.fillMaxWidth().height(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${i + 1}. ${d.optString("navn")}", modifier = GlanceModifier.defaultWeight(), maxLines = 1,
+                Text("${d.optInt("plass", i + 1)}. ${d.optString("navn")}", modifier = GlanceModifier.defaultWeight(), maxLines = 1,
                     style = TextStyle(color = farge, fontSize = 12.sp, fontWeight = vekt))
                 d.str("i_dag")?.let {
                     Text(it, style = TextStyle(color = farge, fontSize = 11.sp, fontWeight = vekt))
