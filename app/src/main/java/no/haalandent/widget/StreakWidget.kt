@@ -38,6 +38,7 @@ import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.ColumnScope
 import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
@@ -246,7 +247,7 @@ private fun liste(data: JSONObject, navn: String, maks: Int): List<JSONObject> {
 
 /** Én kolonne (2×2, 2×3 …): streak i toppen, så varsel, uke, handlinger, duell. */
 @Composable
-private fun Smal(p: Preferences, data: JSONObject, tema: Tema, feil: String?) {
+private fun ColumnScope.Smal(p: Preferences, data: JSONObject, tema: Tema, feil: String?) {
     val str = LocalSize.current
     val gj = liste(data, "gjoremal", 4)
     val kn = liste(data, "knapper", 3)
@@ -278,7 +279,7 @@ private fun Smal(p: Preferences, data: JSONObject, tema: Tema, feil: String?) {
 
 /** 4×2 og bredere: streak og uke til venstre, varsel og handlinger til høyre, duell nederst når høyden tillater. */
 @Composable
-private fun Bred(p: Preferences, data: JSONObject, tema: Tema, feil: String?) {
+private fun ColumnScope.Bred(p: Preferences, data: JSONObject, tema: Tema, feil: String?) {
     val str = LocalSize.current
     val gj = liste(data, "gjoremal", 4)
     val kn = liste(data, "knapper", 3)
