@@ -20,6 +20,7 @@ import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -52,7 +53,7 @@ class OppstartMottaker : BroadcastReceiver() {
 /**
  * Ringer som klokke-appen: alarmlyd (USAGE_ALARM) i loop + vibrering, fullskjerm på låst skjerm.
  * Sjekker /alarmer rett før (5 s) og hvert 30. s; gitt et annet sted -> stopper med «Registrert».
- * Ubesvart i 2 min -> utsetter `utsett_min` (standard 10) til stopp_kl.
+ * Ubesvart i 5 min -> utsetter `utsett_min` (standard 10) til stopp_kl.
  * `utsett_min: null` -> ingen utsetting: ringer til den er kvittert (her eller et annet sted) eller stopp_kl.
  */
 class AlarmTjeneste : Service() {
@@ -62,11 +63,13 @@ class AlarmTjeneste : Service() {
         const val GITT = "gitt"
         const val UTSETT = "utsett"
         const val STOPP = "stopp"
+        const val VIS = "vis"            // varselet er sveipet bort: vis det igjen
         private const val KANAL = "alarm"
         private const val KANAL_SJEKK = "alarm_sjekk"
         private const val VARSEL = 4711        // stille, mens status sjekkes
         private const val VARSEL_ALARM = 4712  // nytt varsel med fullskjerm (utløses bare ved første visning)
-        private const val RINGETID_MS = 2 * 60_000L
+        private const val RINGETID_MS = 5 * 60_000L     // ubesvart så lenge -> automatisk utsetting
+        private const val NESTE_MS = 2 * 60_000L        // alarm nr. 2 mens en annen ringer
         private const val MAKS_RING_MS = 12 * 60 * 60_000L  // vekelås-tak når den ringer uten utsetting
         private const val SJEKK_MS = 30_000L
     }
@@ -89,6 +92,7 @@ class AlarmTjeneste : Service() {
             GITT -> gitt()
             UTSETT -> utsett()
             STOPP -> stopp()
+            VIS -> visIgjen()
         }
         return START_NOT_STICKY
     }
@@ -96,7 +100,7 @@ class AlarmTjeneste : Service() {
     private fun start(n: String) {
         if (nokkel != null && nokkel != n) {
             // Ringer allerede for en annen: ta denne om 2 min
-            AlarmPlanlegger.utsett(this, n, System.currentTimeMillis() + RINGETID_MS)
+            AlarmPlanlegger.utsett(this, n, System.currentTimeMillis() + NESTE_MS)
             AlarmPlanlegger.planlegg(this)
             return
         }
@@ -137,11 +141,32 @@ class AlarmTjeneste : Service() {
                 if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
             getSystemService(NotificationManager::class.java).cancel(VARSEL)
             ring()
+            visSkjerm()
             ringLokke(n)
         }
     }
 
-    /** Ringer i 2 min (eller til stopp_kl uten utsetting), sjekker status hvert 30. s. */
+    /**
+     * Med «Vis over andre apper» kan alarmskjermen startes herfra også når telefonen er i bruk
+     * (fullskjerm-varselet blir bare et lite varsel da). Uten tillatelsen: bare varselet, som før.
+     */
+    private fun visSkjerm() {
+        if (!Settings.canDrawOverlays(this)) return
+        runCatching {
+            startActivity(Intent(this, AlarmActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION))
+        }
+    }
+
+    /** Android 14+: ongoing-varsel kan sveipes bort når telefonen er låst opp. Sveip gjør ingenting annet. */
+    private fun visIgjen() {
+        if (nokkel == null) return
+        val v = AlarmTilstand.visning.value ?: return
+        if (v.ferdig) return
+        getSystemService(NotificationManager::class.java).notify(VARSEL_ALARM, varsel(v.tittel, v.tekst, v.status))
+    }
+
+    /** Ringer i 5 min (eller til stopp_kl uten utsetting), sjekker status hvert 30. s. */
     private suspend fun ringLokke(n: String) {
         val utsettMin = AlarmTilstand.visning.value?.utsettMin
         val slutt = if (utsettMin != null || n == AlarmPlanlegger.TEST) System.currentTimeMillis() + RINGETID_MS
@@ -340,6 +365,7 @@ class AlarmTjeneste : Service() {
             .setAutoCancel(false)
             .setFullScreenIntent(fullskjerm, true)
             .setContentIntent(trykk)
+            .setDeleteIntent(handling(VIS, 13))
         vis?.knapp?.let { b.addAction(0, it, handling(GITT, 10)) }
         vis?.utsettMin?.let { b.addAction(0, "Utsett $it min", handling(UTSETT, 11)) }
         b.addAction(0, vis?.stoppTekst ?: "Stopp", handling(STOPP, 12))

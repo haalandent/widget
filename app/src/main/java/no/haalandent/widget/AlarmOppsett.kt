@@ -62,6 +62,9 @@ private fun krav(a: Activity, beOmVarsler: () -> Unit): List<Krav> {
             a.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pakke))
         }
     }
+    ut += Krav("Vis over andre apper (alarmskjerm når telefonen er i bruk)", Settings.canDrawOverlays(a)) {
+        a.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pakke))
+    }
     ut += Krav("Unntatt batterioptimalisering",
         a.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(a.packageName)) {
         @Suppress("BatteryLife")

@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,6 +44,13 @@ class AlarmActivity : ComponentActivity() {
         setShowWhenLocked(true)
         setTurnScreenOn(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Tilbake lukker ikke skjermen mens den ringer (hjem/nødanrop virker som vanlig; ingen skjermfesting)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val v = AlarmTilstand.visning.value
+                if (v == null || v.ferdig) finish()
+            }
+        })
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) { Skjerm() }
         }
